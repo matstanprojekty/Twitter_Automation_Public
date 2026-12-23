@@ -1,0 +1,186 @@
+# Architektura docelowa
+
+## Cel i stan
+
+Projekt ma dostarczać modularne środowisko do tworzenia edukacyjnych filmów,
+infografik i postów. Pierwszy prototyp Media Production Engine obsługuje
+lokalny montaż filmu, walidację techniczną i przekazanie do ręcznego przeglądu.
+Kontrakt i uruchomienie opisuje [dokumentacja silnika](MEDIA_PRODUCTION_ENGINE.md).
+Graphic Production Engine obsługuje lokalne renderowanie diagramów i porównań
+technologii z wersjonowanego manifestu.
+[Kontrakt i obsługa silnika grafiki](GRAPHIC_PRODUCTION_ENGINE.md)
+
+Audio Production Engine zamienia tekst scen na nagrania, sprawdza
+je technicznie i przygotowuje indeks ścieżek do montażu.
+[Kontrakt i obsługa silnika audio](AUDIO_PRODUCTION_ENGINE.md)
+
+Research Engine przyjmuje brief, lokalne źródła oraz twierdzenia powiązane
+z pytaniami badawczymi. Obsługuje przebieg offline i przygotowuje
+wersjonowany pakiet dla przyszłego Script Production Engine.
+[Kontrakt manifestu i pakietu](RESEARCH_ENGINE.md)
+
+## Komponenty i odpowiedzialności
+
+- **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
+- **Agenci domenowi** — role dyrektora, badacza, scenarzysty, projektanta
+  wizualnego, producenta audio, producenta wideo oraz recenzenta jakości;
+  każdy powinien mieć ograniczony zakres odpowiedzialności.
+- **Python (`src/`)** — warstwa logiki produkcyjnej, walidacji i
+  integracji narzędzi multimedialnych.
+- **FFmpeg / FFprobe** — narzędzia do konwersji, montażu i inspekcji
+  plików audio/wideo.
+- **Pillow** — lokalna rasteryzacja plansz w Graphic Production Engine.
+- **Piper CLI** — lokalna synteza narracji w Audio Production Engine.
+- **ElevenLabs REST API** — opcjonalna synteza po sprawdzeniu budżetu i potwierdzeniu przebiegu.
+- **GitHub Copilot i Codex** — narzędzia wspierające rozwój, utrzymanie i
+  automatyzację prac programistycznych, a nie samodzielna zgoda na publikację.
+- **GitHub** — repozytorium, przegląd zmian i kontrola wersji.
+- **Lokalne archiwum** — planowane archiwum zatwierdzonych materiałów; integracja
+  i polityka dostępu wymagają osobnego projektu.
+
+## Przepływ materiału
+
+Docelowy przepływ: wejście użytkownika i źródła → planowanie → badanie i
+weryfikacja faktów → scenariusz → projekt wizualny i audio → renderowanie →
+walidacja techniczna i merytoryczna → przegląd użytkownika → ręczna akceptacja
+i ewentualne archiwizowanie. Publikacja pozostaje poza automatycznym
+przepływem i wymaga wyraźnej decyzji użytkownika.
+
+Pliki tymczasowe i wygenerowane powinny trafiać do `workspace/processing/`,
+materiały dostarczone do `workspace/input/`, wyniki do
+`workspace/output/`, a materiały oczekujące na ocenę do `workspace/review/`.
+Wszystkie wygenerowane materiały zapisuj wyłącznie w przeznaczonych do tego
+katalogach `workspace/`; `templates/` i `tests/` pozostają przeznaczone na
+wersjonowane szablony i małe materiały testowe. Zawartość `workspace/` jest
+lokalna i ignorowana przez Git, z wyjątkiem plików `.gitkeep`.
+
+### Przekazanie researchu do scenariusza
+
+`src.research.manifest` sprawdza manifest v1. `LocalSourceProvider` odczytuje
+ograniczone rozmiarem pliki tekstowe. Rejestr źródeł sprawdza SHA-256 i zapisuje
+kopię bajtową dla każdego źródła. Rejestr twierdzeń sprawdza cytaty znak po
+znaku względem tych kopii. Silnik umieszcza pakiet w `workspace/output/<run_id>/`
+i rekord przeglądu w `workspace/review/<run_id>/`. Indeks
+`workspace/input/research/<run_id>/research-index.json` pojawia się po obu
+zapisach. Przepływ prowadzi od Research Manifest v1 przez Research Engine
+i Research Package v2 do walidacji integralności, jawnej akceptacji operatora
+i przyszłego Script Production Engine.
+
+Walidator sprawdza sumy niezmiennych artefaktów, identyfikatory przebiegu,
+referencje i kopie źródeł. Osobny rekord Research Approval v1 wiąże decyzję
+operatora z twierdzeniem i sumą indeksu, która obejmuje wersję całego pakietu.
+Zadeklarowana ocena merytoryczna i wynik walidacji technicznej zachowują
+odrębne znaczenie. Odbiorca produkcyjny może pobrać twierdzenia dopuszczone
+z aktualnych decyzji dla danych produkcyjnych. Pakiet demonstracyjny pozwala
+przećwiczyć taki przegląd w osobnym trybie.
+
+Interfejs `SourceProvider` służy do odczytu materiału. Analiza LLM powinna
+korzystać z osobnego interfejsu do proponowania twierdzeń i cytatów.
+Walidator pozostaje wspólny dla danych użytkownika oraz przyszłych propozycji
+modelu, a udokumentowane oceny są nadal dostarczane przez człowieka.
+
+### Przekazanie plansz do montażu
+
+`src.graphics.manifest` sprawdza strukturę i zależności w manifeście v1.
+Renderer mierzy tekst w polach obu szablonów, a `src.graphics.theme`
+definiuje paletę, fonty i podstawowe odstępy. Po wyrenderowaniu wszystkich
+plansz silnik zapisuje RGB PNG 1920 × 1080 w nowym katalogu
+`workspace/input/graphics/<run_id>/`. Ostatnim plikiem jest
+`video-images.json` z pochodzeniem plansz i ścieżkami względem
+`workspace/input/`. Pole `image` z indeksu jest zgodne z kontraktem sceny
+silnika wideo v1. Manifest montażu nadal wskazuje dodatkowo WAV dla każdej
+sceny i określa ich kolejność.
+
+### Przekazanie narracji do montażu
+
+`src.audio.manifest` waliduje manifest narracji v1. `TTSProvider` w
+`src.audio.providers` definiuje `prepare(manifest, input_root)` oraz
+`synthesize(text, destination)`. `produce` dobiera adapter z mapy dostawców
+według `tts.provider`. Testy uruchamiają cały przepływ z niezależnym dostawcą
+deterministycznym. Każdy adapter zapisuje PCM WAV sceny, który przechodzi te
+same etapy normalizacji, walidacji i raportowania. Piper uruchamia lokalny
+CLI i obsługuje reguły słownika `piper_ipa`. ElevenLabs jest wybierany
+jawnie w manifeście. Silnik planuje wszystkie żądania na podstawie tekstu po
+regułach wymowy. Dry-run zapisuje wynik planowania w katalogu przetwarzania.
+Synteza wymaga flagi `--allow-elevenlabs` i pobiera MP3 przez HTTPS.
+Adapter dekoduje odpowiedź do PCM WAV przed normalizacją. Raport techniczny
+przechowuje oznaczenie Free, model, głos i informacje o kredytach. Raport
+błędu HTTP zapisuje oczyszczoną diagnostykę w `api_error`. Błąd zatrzymuje
+bieżący przebieg i pozostawia raport w katalogu przetwarzania. Lokalny
+Piper pozostaje dostępny w osobnym przebiegu na swoim manifeście.
+[Kontrakt i limity ElevenLabs](ELEVENLABS_INTEGRATION.md)
+
+Po udanej kontroli wszystkich scen silnik zapisuje raport i WAV w
+`workspace/output/<run_id>/` oraz rekord do odsłuchu w `workspace/review/<run_id>/`.
+Ostatnim etapem jest przekazanie indeksu `video-audio.json` wraz z kopiami WAV
+do `workspace/input/audio/<run_id>/`. Pole `audio` jest zgodne z kontraktem
+sceny silnika wideo v1. Identyfikatory scen pozwalają połączyć indeks audio
+z indeksem grafiki. Ręczna ocena obejmuje wymowę, treść i prawa do materiału.
+
+### Wersje językowe treści
+
+Temat, zweryfikowane źródła i identyfikatory scen mogą być wspólne dla
+wersji polskiej i angielskiej. Każda wersja ma własny scenariusz i komplet
+artefaktów w wybranym języku.
+
+| Etap | Dane wspólne | Dane konkretnej wersji |
+| --- | --- | --- |
+| Przygotowanie | Temat, fakty, źródła i identyfikatory scen | Tekst narracji oraz tytuły i opisy dla `pl-PL`, `en-US` lub `en-GB` |
+| Produkcja | Szablony, motyw graficzny i standard techniczny WAV oraz MP4 | Grafiki, dobór głosu, słownik wymowy, nagrania i film z własnymi indeksami |
+| Przegląd | Kryteria jakości i pochodzenie źródeł | Odsłuch, napisy oparte na oryginalnym scenariuszu wersji językowej i opis publikacji |
+
+Manifest audio v1 wskazuje język i głos niezależnie dla każdego przebiegu.
+Grafiki mogą przekazać język w indeksie. W demonstracji NAS vs. SAN używa się
+wspólnych ID scen, a montaż wymaga zgodności języków. Słownik zmienia tylko
+tekst na wejściu TTS, więc pisownia terminów w scenariuszu i napisach pozostaje
+oryginalna. Napisy i opis publikacji są odrębnymi artefaktami docelowego
+przepływu. Lokalizacja w demonstracji jest przygotowana ręcznie.
+[Kontrakt słownika i audyt modeli](AUDIO_PRONUNCIATION_AUDIT.md)
+
+## Tryby pracy
+
+- **AI Studio** — przygotowuje materiały na podstawie uzgodnionego briefu,
+  źródeł i szablonów, z kontrolą jakości oraz akceptacją użytkownika.
+- **Creator Studio** — pomaga użytkownikowi przekształcać i dopracowywać jego
+  własne treści; zmiany powinny być możliwe do przejrzenia i odrzucenia.
+
+Tryby mają współdzielić komponenty produkcyjne, lecz różnić się punktem
+wyjścia, zakresem autonomii i sposobem prezentacji propozycji. Szczegóły
+zostaną doprecyzowane przed implementacją.
+
+## Mapa repozytorium
+
+| Ścieżka | Przeznaczenie |
+|---|---|
+| `agents/director/` | planowanie zadań i koordynacja etapów |
+| `agents/researcher/` | wyszukiwanie i weryfikacja źródeł |
+| `agents/scriptwriter/` | struktura i tekst materiałów |
+| `agents/visual_designer/` | kierunek wizualny, grafiki i infografiki |
+| `agents/audio_producer/` | planowanie i opracowanie warstwy audio |
+| `agents/video_producer/` | składanie i przygotowanie materiałów wideo |
+| `agents/quality_reviewer/` | kontrola jakości, kompletności i zgodności |
+| `config/` | jawna konfiguracja projektu bez sekretów |
+| `workflows/` | definicje etapów i przekazywania zadań |
+| `src/research/` | lokalne źródła, twierdzenia, dowody i pakiet researchu |
+| `src/graphics/` | walidacja manifestu i renderowanie plansz PNG |
+| `src/audio/` | manifest narracji, dostawcy TTS, normalizacja, kontrola i raportowanie |
+| `src/video/` | logika wideo i narzędzi FFmpeg |
+| `src/validation/` | walidacja materiałów i wyników |
+| `templates/infographics/` | szablony infografik |
+| `templates/videos/` | szablony filmów |
+| `templates/thumbnails/` | szablony miniaturek |
+| `prompts/` | wersjonowane prompty i instrukcje |
+| `tests/` | testy automatyczne i generator materiałów testowych |
+| `docs/` | dokumentacja projektu |
+| `workspace/input/` | lokalne materiały wejściowe, w tym plansze w `graphics/` i ścieżki montażowe w `audio/` |
+| `workspace/processing/` | lokalne pliki pośrednie |
+| `workspace/output/` | lokalnie wygenerowane wyniki |
+| `workspace/review/` | materiały oczekujące na przegląd |
+
+## Zasady projektowe
+
+Moduły powinny mieć jawne granice, wejścia i wyjścia oraz być możliwe do
+testowania bez uruchamiania całego przepływu. Integracje zewnętrzne powinny
+być odseparowane od logiki domenowej i konfigurowane przez środowisko. Każdy
+przepływ musi zatrzymywać się przed publikacją i płatnymi działaniami, dopóki
+użytkownik ich jednoznacznie nie zatwierdzi.

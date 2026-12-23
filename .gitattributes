@@ -1,0 +1,2 @@
+# Keep the official Apache license text byte-for-byte across checkouts.
+/LICENSE text eol=lf

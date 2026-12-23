@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "language": "pl",
+      "rules": [
+        {"term": "SMB", "replacement": "es em be"},
+        {"term": "NFS", "replacement": "en ef es"},
+        {"term": "LAN", "replacement": "lan"},
+        {"term": "FC", "replacement": "ef ce"},
+        {"term": "FCP", "replacement": "ef ce pe"},
+        {"term": "IP", "replacement": "i pe"},
+        {"term": "I/O", "replacement": "wejście i wyjście"}
+      ]
+    },
+    {
+      "language": "pl-PL",
+      "voice": "pl_PL-darkman-medium",
+      "rules": [
+        {"term": "NAS", "piper_ipa": "nˈæs"},
+        {"term": "SAN", "piper_ipa": "sˈæn"},
+        {"term": "LUN", "piper_ipa": "lˈɐn"},
+        {"term": "Fibre Channel", "piper_ipa": "fˈaɪbɝ tʃˈænəl"},
+        {"term": "Fajber Czanel", "piper_ipa": "fˈaɪbɝ tʃˈænəl"},
+        {"term": "Ethernet", "piper_ipa": "ˈiθɝnɛt"},
+        {"term": "iSCSI", "piper_ipa": "ˈaɪ skˈɐzi"},
+        {"term": "aj skazi", "piper_ipa": "ˈaɪ skˈɐzi"},
+        {"term": "SCSI", "piper_ipa": "skˈɐzi"}
+      ]
+    },
+    {
+      "language": "en",
+      "rules": [
+        {"term": "NAS", "replacement": "nass"},
+        {"term": "SAN", "replacement": "sann"},
+        {"term": "SMB", "replacement": "ess em bee"},
+        {"term": "NFS", "replacement": "en eff ess"},
+        {"term": "LUN", "replacement": "lunn"},
+        {"term": "LAN", "replacement": "lan"},
+        {"term": "FC", "replacement": "eff see"},
+        {"term": "FCP", "replacement": "eff see pee"},
+        {"term": "IP", "replacement": "eye pee"},
+        {"term": "I/O", "replacement": "input and output"},
+        {"term": "SCSI", "replacement": "scuzzy"},
+        {"term": "iSCSI", "replacement": "eye scuzzy"},
+        {"term": "Fibre Channel Protocol", "replacement": "Fibre Channel protocol"}
+      ]
+    }
+  ]
+}

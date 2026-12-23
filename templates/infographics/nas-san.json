@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "resolution": {"width": 1920, "height": 1080},
+  "branding": {"theme": "educational-dark"},
+  "boards": [
+    {
+      "id": "nas-architecture",
+      "title": "Architektura NAS",
+      "template": "technical_diagram",
+      "text": {
+        "subtitle": "Network-attached storage · dostęp do plików przez sieć lokalną",
+        "takeaway": "Klient otwiera plik w udziale. System plików obsługuje serwer NAS."
+      },
+      "nodes": [
+        {"id": "client", "title": "Klient", "description": "Stacja robocza otwiera plik w udostępnionym folderze."},
+        {"id": "nas", "title": "Serwer NAS", "description": "Usługa SMB lub NFS udostępnia pliki z systemu plików NAS."},
+        {"id": "disks", "title": "Dyski NAS", "description": "Przechowują dane na wewnętrznych nośnikach serwera."}
+      ],
+      "connections": [
+        {"from": "client", "to": "nas", "label": "SMB / NFS\nLAN", "direction": "bidirectional"},
+        {"from": "nas", "to": "disks", "label": "Wewnętrzne\nI/O", "direction": "bidirectional"}
+      ],
+      "sources": [
+        {"title": "IBM Think · SAN vs. NAS", "url": "https://www.ibm.com/think/topics/san-vs-nas"}
+      ]
+    },
+    {
+      "id": "san-architecture",
+      "title": "Architektura SAN",
+      "template": "technical_diagram",
+      "text": {
+        "subtitle": "Storage area network · przykład dostępu blokowego przez Fibre Channel",
+        "takeaway": "Macierz udostępnia jednostkę logiczną (LUN). Host może utworzyć na niej system plików."
+      },
+      "nodes": [
+        {"id": "host", "title": "Host", "description": "Serwer używa LUN-u jak dysku blokowego."},
+        {"id": "fabric", "title": "Fabric FC", "description": "Sieć przełączników przenosi ruch między hostem a macierzą."},
+        {"id": "array", "title": "Macierz SAN", "description": "Udostępnia hostowi LUN i realizuje odczyt oraz zapis bloków."}
+      ],
+      "connections": [
+        {"from": "host", "to": "fabric", "label": "Fibre Channel", "direction": "bidirectional"},
+        {"from": "fabric", "to": "array", "label": "Fibre Channel", "direction": "bidirectional"}
+      ],
+      "sources": [
+        {"title": "IBM Think · SAN vs. NAS", "url": "https://www.ibm.com/think/topics/san-vs-nas"},
+        {"title": "IBM Think · Storage Area Network", "url": "https://www.ibm.com/think/topics/storage-area-network"}
+      ]
+    },
+    {
+      "id": "nas-vs-san",
+      "title": "NAS i SAN",
+      "template": "technology_comparison",
+      "text": {
+        "subtitle": "Jak aplikacja uzyskuje dostęp do danych?",
+        "takeaway": "W NAS klient otrzymuje udział plikowy. W SAN host otrzymuje urządzenie blokowe."
+      },
+      "subjects": [
+        {"title": "NAS", "description": "Network-attached storage"},
+        {"title": "SAN", "description": "Storage area network"}
+      ],
+      "rows": [
+        {"label": "Poziom dostępu", "left": "Pliki i katalogi", "right": "Bloki w jednostce logicznej (LUN)"},
+        {"label": "System plików", "left": "Obsługuje go serwer NAS", "right": "Może go utworzyć host"},
+        {"label": "Typowe protokoły", "left": "SMB lub NFS przez sieć IP", "right": "FCP przez Fibre Channel lub iSCSI przez IP"},
+        {"label": "Przykładowe użycie", "left": "Wspólne katalogi zespołu", "right": "Wolumen bazy danych lub maszyn wirtualnych"}
+      ],
+      "sources": [
+        {"title": "IBM Think · SAN vs. NAS", "url": "https://www.ibm.com/think/topics/san-vs-nas"},
+        {"title": "IBM Think · Storage Area Network", "url": "https://www.ibm.com/think/topics/storage-area-network"}
+      ]
+    }
+  ]
+}

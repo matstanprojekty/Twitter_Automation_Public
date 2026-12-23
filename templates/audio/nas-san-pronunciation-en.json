@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-pronunciation",
+  "title": "NAS vs. SAN — English pronunciation samples",
+  "language": "en-US",
+  "tts": {
+    "provider": "piper",
+    "voice": "en_US-joe-medium",
+    "pronunciation_dictionary": "pronunciation/nas-san.json",
+    "parameters": {"length_scale": 1.04, "sentence_silence": 0.25},
+    "rights": "Joe and the rdh base voice use CC0 training recordings. Samples for manual listening."
+  },
+  "scenes": [
+    {
+      "id": "network-nas",
+      "narration": "Picture a team opening a shared file from several workstations. Network Attached Storage, or NAS, keeps those files on a server that can share them over Ethernet using SMB or NFS."
+    },
+    {
+      "id": "network-san",
+      "narration": "A Storage Area Network, or SAN, works at the block level. A host reaches a storage array over Fibre Channel and sees a LUN. Fibre Channel Protocol, or FCP, carries SCSI commands."
+    },
+    {
+      "id": "storage-over-ip",
+      "narration": "An IP network can also carry storage traffic. The iSCSI protocol transports SCSI commands over TCP so that a remote device can appear to the host as a local disk."
+    }
+  ]
+}

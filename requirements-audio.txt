@@ -1,0 +1,2 @@
+# Optional offline Piper CLI. Install in a separate environment.
+piper-tts==1.9.2

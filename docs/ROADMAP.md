@@ -1,0 +1,121 @@
+# Plan rozwoju
+
+Roadmapa opisuje kolejność prac. Nie oznacza zgody na instalację bibliotek,
+uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
+
+## Etap 1 — inicjalizacja
+
+- Przygotować strukturę katalogów oraz dokumentację projektu.
+- Określić role agentów, zasady bezpieczeństwa i granice przyszłych modułów.
+- Zweryfikować dostępność Python, Git, FFmpeg i FFprobe w środowisku.
+
+## Etap 2 — wymagania i prototyp przepływu
+
+- Doprecyzować odbiorców, formaty, kanały docelowe i kryteria jakości.
+- Opisać kontrakty wejść/wyjść agentów oraz model akceptacji użytkownika.
+- Zaprojektować prototyp testowany na danych przykładowych, bez integracji
+  płatnych i bez publikowania treści.
+
+## Etap 3 — podstawowe moduły
+
+- Zweryfikować Research Engine MVP z właścicielem projektu.
+  [Kontrakt i demonstracja NAS vs. SAN](RESEARCH_ENGINE.md)
+- Wdrożyć GitHub Actions CI przed rozpoczęciem Script Production Engine
+  i integracji modeli. Macierz Python 3.13 i 3.14 powinna uruchamiać testy
+  offline, z mockami HTTP dla ElevenLabs i z wymaganymi lokalnymi zależnościami.
+- Podłączyć walidator Research Package v2 i Research Approval v1 do
+  przyszłego Script Production Engine, w tym warunki dopuszczenia twierdzeń.
+- Rozbudować rejestr sprzeczności o strukturalne relacje między
+  twierdzeniami i dowodami.
+- Przed współdzielonym zapisem przez niezaufane procesy przechodzić po
+  katalogach na podstawie zweryfikowanych uchwytów. Uwierzytelniać operatorów
+  i ich decyzje przed wdrożeniem wieloużytkownikowym.
+- Zaprojektować Quality Assurance Engine do wspólnej kontroli artefaktów
+  i zebrania ustaleń do ręcznej akceptacji.
+
+## Etap 4 — multimedia i przepływy
+
+- Zaprojektować lokalne przetwarzanie grafiki, audio i wideo.
+- Zweryfikować FFmpeg/FFprobe i dodać testy na krótkich, niekomercyjnych
+  materiałach przykładowych.
+- Opracować przepływy AI Studio i Creator Studio z obowiązkowymi punktami
+  przeglądu użytkownika.
+- Audio Production Engine MVP przeszedł akceptację techniczną. Właściciel
+  zaakceptował anglojęzyczny film NAS vs. SAN z Piper Joe. Polski Piper
+  Darkman działa technicznie, a wymowa angielskich terminów w polskiej
+  narracji wymaga poprawy. [Ocena ręczna](AUDIO_PRONUNCIATION_AUDIT.md)
+
+## Etap 5 — integracje i archiwizacja
+
+- Ocenić integrację OpenBot, GitHub i lokalnego archiwum, w tym model dostępu,
+  przechowywania i odzyskiwania danych.
+- Uzyskać osobną zgodę przed konfiguracją usług płatnych lub operacjami
+  generującymi koszty.
+- Wprowadzać integracje stopniowo, z logowaniem i możliwością wyłączenia.
+
+### Lokalna i hybrydowa infrastruktura AI
+
+- Ocenić lokalnego dostawcę inferencji przez udokumentowany interfejs API.
+  Przed integracją określić uwierzytelnianie, izolację i limity zasobów.
+- Zaprojektować LLM Provider Abstraction dla analizy materiału oraz Hybrid
+  Model Routing z wyborem modelu według jakości, wrażliwości danych, zgody
+  użytkownika i budżetu. Przejście do chmury powinno wymagać autoryzacji i
+  kontroli limitów po stronie dostawcy.
+- Zaplanować OpenBot Integration z kontrolowanym przekazywaniem pakietów,
+  dostawców wyszukiwania i dokumentów oraz RAG odwołujący się do zakresów źródeł.
+- Wydzielić pozyskiwanie dokumentów z zewnętrznych systemów, wraz z zapisem
+  pochodzenia i kontrolą dostępu. Zachować interfejs analityczny LLM osobno
+  od `SourceProvider`.
+- Zaprojektować lokalny magazyn danych i archiwum zaakceptowanych
+  pakietów, z kontrolą dostępu, kopii zapasowych i odtwarzania.
+
+### ElevenLabs API Integration MVP
+
+Adapter przeszedł techniczną kontrolę próbki PL. Odsłuch potwierdził
+przydatność próbki do dalszych testów niekomercyjnych.
+Przed następną syntezą wymagane jest osobne zatwierdzenie kosztu i zakresu.
+[Wyniki audytu i porównanie audio](ELEVENLABS_INTEGRATION.md)
+
+- Lokalny próg budżetowy pozostaje prognozą. Maksymalny koszt pojedynczego
+  żądania wymaga osobnego mechanizmu gwarancji.
+- Wydzielić finalny zapis raportu jako osobny etap przebiegu.
+- Dodać całkowity limit czasu żądania.
+- Przeprowadzić pełne testy przepływu PL i EN po integracji modułów.
+
+### Pełny test end-to-end
+
+Pełny test produkcyjny odbędzie się po ukończeniu i zintegrowaniu modułów:
+
+- Research Engine
+- Script Production Engine
+- Graphic Production Engine
+- Audio Production Engine
+- Subtitle Engine
+- Media Production Engine
+- Quality Assurance Engine
+- OpenBot Orchestrator
+- Integracja lokalnego archiwum
+
+Test rozpocznie się od pojedynczego pomysłu użytkownika. Przepływ przygotuje
+zweryfikowane materiały edukacyjne PL i EN, z kontrolą kosztów, ręczną
+akceptacją i archiwizacją. Pełna demonstracja NAS vs. SAN z narracją ElevenLabs
+pozostaje częścią tego przyszłego testu.
+
+## Etap 6 — pilotaż
+
+- Uruchomić ograniczony pilotaż z kontrolą jakości i akceptacją każdej
+  publikacji przez użytkownika.
+- Ocenić niezawodność, jakość materiałów, koszty oraz zabezpieczenia.
+- Dopiero po przeglądzie wyników zdecydować o zakresie dalszej automatyzacji.
+
+## Plan utrzymania kodu publicznego
+
+- Publiczne repozytorium ma być głównym miejscem rozwoju udostępnionego kodu.
+  Prywatne archiwum zachowuje dotychczasową historię i dokumentację roboczą.
+- Ustawienia lokalnej inferencji, materiały użytkownika i raporty operacyjne
+  pozostają w prywatnym środowisku. Przenoszenie zmian z archiwum wymaga
+  świadomego wyboru i przeglądu plików.
+- Planowany proces przewiduje implementację z pomocą Codex,
+  niezależny przegląd zmian i akceptację właściciela. GitHub Actions ma
+  w przyszłości sprawdzać publiczny kod na jawnych, syntetycznych danych
+  i mockach HTTP. Publikacja materiałów wymaga osobnej decyzji człowieka.

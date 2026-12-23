@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-demo",
+  "topic": "Network Attached Storage vs. Storage Area Network",
+  "educational_goal": "Wyjaśnić różnicę między dostępem plikowym i blokowym oraz pokazać typowe scenariusze użycia NAS i SAN.",
+  "audience": "Osoby uczące się podstaw infrastruktury IT",
+  "target_languages": [
+    "pl-PL",
+    "en-US",
+    "en-GB"
+  ],
+  "research_questions": [
+    {
+      "question_id": "architecture",
+      "text": "Gdzie znajduje się warstwa plikowa i co sieć udostępnia hostom?"
+    },
+    {
+      "question_id": "protocols",
+      "text": "Jakie protokoły występują w architekturach NAS i SAN oraz jaką rolę pełni LUN?"
+    },
+    {
+      "question_id": "uses",
+      "text": "Do jakich zadań infrastruktury używa się NAS i SAN?"
+    }
+  ],
+  "scope": {
+    "include": [
+      "Architektura, dostęp plikowy i blokowy",
+      "SMB, NFS, Fibre Channel, iSCSI i LUN",
+      "Typowe zastosowania"
+    ],
+    "exclude": [
+      "Porównania wydajności i koszty konkretnych urządzeń"
+    ]
+  },
+  "sources": [
+    {
+      "source_id": "nas",
+      "title": "Materiał demonstracyjny projektu — NAS",
+      "author": null,
+      "source_type": "notes",
+      "language": "pl-PL",
+      "url": null,
+      "published_on": null,
+      "acquired_on": "2026-12-22",
+      "local_path": "nas-demo.txt",
+      "sha256": "6e42cef4899605d060d3e19da7dd411b07920244d8f9634334fc65e5d509cd32",
+      "rights": "Dane przygotowane na potrzeby demonstracji projektu.",
+      "provenance": {
+        "kind": "demonstration",
+        "description": "Lokalny materiał testowy przygotowany dla przykładu NAS vs. SAN."
+      },
+      "metadata_review": null
+    },
+    {
+      "source_id": "san",
+      "title": "Materiał demonstracyjny projektu — SAN",
+      "author": null,
+      "source_type": "notes",
+      "language": "pl-PL",
+      "url": null,
+      "published_on": null,
+      "acquired_on": "2026-12-22",
+      "local_path": "san-demo.txt",
+      "sha256": "925216dee9a09f53cecfeae96b65bdb56eb8d042bb9a2590108539a398db7649",
+      "rights": "Dane przygotowane na potrzeby demonstracji projektu.",
+      "provenance": {
+        "kind": "demonstration",
+        "description": "Lokalny materiał testowy przygotowany dla przykładu NAS vs. SAN."
+      },
+      "metadata_review": null
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "access-model",
+      "text": "NAS udostępnia pliki, a SAN daje hostom dostęp do pamięci blokowej.",
+      "question_id": "architecture",
+      "source_ids": [
+        "nas",
+        "san"
+      ],
+      "evidence": [
+        {
+          "source_id": "nas",
+          "start": 73,
+          "end": 168,
+          "quote": "NAS udostępnia pliki klientom przez sieć. System plików znajduje się po stronie urządzenia NAS."
+        },
+        {
+          "source_id": "san",
+          "start": 73,
+          "end": 198,
+          "quote": "SAN łączy hosty z pamięcią masową udostępnianą jako urządzenia blokowe. Host może użyć takiego urządzenia dla systemu plików."
+        }
+      ],
+      "assessment": null,
+      "notes": [],
+      "discrepancies": []
+    },
+    {
+      "claim_id": "file-protocols",
+      "text": "SMB i NFS są typowymi protokołami dostępu plikowego w NAS.",
+      "question_id": "protocols",
+      "source_ids": [
+        "nas"
+      ],
+      "evidence": [
+        {
+          "source_id": "nas",
+          "start": 169,
+          "end": 230,
+          "quote": "SMB i NFS to typowe protokoły udostępniania plików przez NAS."
+        }
+      ],
+      "assessment": null,
+      "notes": [],
+      "discrepancies": []
+    },
+    {
+      "claim_id": "block-transports",
+      "text": "Fibre Channel i iSCSI umożliwiają transport blokowy w SAN. iSCSI działa przez TCP/IP.",
+      "question_id": "protocols",
+      "source_ids": [
+        "san"
+      ],
+      "evidence": [
+        {
+          "source_id": "san",
+          "start": 199,
+          "end": 313,
+          "quote": "Fibre Channel i iSCSI to przykładowe technologie transportu blokowego. iSCSI przenosi polecenia SCSI przez TCP/IP."
+        }
+      ],
+      "assessment": null,
+      "notes": [],
+      "discrepancies": []
+    },
+    {
+      "claim_id": "lun",
+      "text": "LUN identyfikuje jednostkę logiczną w modelu SCSI.",
+      "question_id": "protocols",
+      "source_ids": [
+        "san"
+      ],
+      "evidence": [
+        {
+          "source_id": "san",
+          "start": 314,
+          "end": 467,
+          "quote": "LUN to numer jednostki logicznej widocznej dla inicjatora SCSI. W praktyce termin LUN bywa używany także na określenie jednostki wskazywanej tym numerem."
+        }
+      ],
+      "assessment": null,
+      "notes": [],
+      "discrepancies": []
+    },
+    {
+      "claim_id": "nas-uses",
+      "text": "Współdzielone pliki i repozytoria kopii zapasowych to typowe zastosowania NAS.",
+      "question_id": "uses",
+      "source_ids": [
+        "nas"
+      ],
+      "evidence": [
+        {
+          "source_id": "nas",
+          "start": 231,
+          "end": 326,
+          "quote": "Typowe zastosowania NAS obejmują współdzielone katalogi zespołu i repozytoria kopii zapasowych."
+        }
+      ],
+      "assessment": null,
+      "notes": [],
+      "discrepancies": []
+    },
+    {
+      "claim_id": "san-uses",
+      "text": "SAN może zapewniać pamięć masową dla wirtualizacji i baz danych.",
+      "question_id": "uses",
+      "source_ids": [
+        "san"
+      ],
+      "evidence": [
+        {
+          "source_id": "san",
+          "start": 468,
+          "end": 555,
+          "quote": "Typowe zastosowania SAN obejmują pamięć masową dla serwerów wirtualizacji i baz danych."
+        }
+      ],
+      "assessment": null,
+      "notes": [],
+      "discrepancies": []
+    }
+  ],
+  "reporting": {
+    "language": "pl-PL",
+    "requirements": [
+      "Oznacz charakter demonstracyjny i przedstaw kwestie do ręcznej weryfikacji."
+    ]
+  }
+}

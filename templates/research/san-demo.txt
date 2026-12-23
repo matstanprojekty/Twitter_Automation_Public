@@ -1,0 +1,6 @@
+DANE DEMONSTRACYJNE — SAN; przygotowane na potrzeby przykładu projektu.
+
+SAN łączy hosty z pamięcią masową udostępnianą jako urządzenia blokowe. Host może użyć takiego urządzenia dla systemu plików.
+Fibre Channel i iSCSI to przykładowe technologie transportu blokowego. iSCSI przenosi polecenia SCSI przez TCP/IP.
+LUN to numer jednostki logicznej widocznej dla inicjatora SCSI. W praktyce termin LUN bywa używany także na określenie jednostki wskazywanej tym numerem.
+Typowe zastosowania SAN obejmują pamięć masową dla serwerów wirtualizacji i baz danych.

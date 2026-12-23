@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san",
+  "title": "NAS vs. SAN",
+  "language": "pl-PL",
+  "tts": {
+    "provider": "piper",
+    "voice": "pl_PL-darkman-medium",
+    "parameters": {
+      "length_scale": 1.06,
+      "sentence_silence": 0.25
+    },
+    "rights": "Karta pl_PL-darkman-medium wskazuje dane CC0 w całym łańcuchu treningu (darkman i rdh). Prawa do wykorzystania nagrania podlegają akceptacji właściciela projektu."
+  },
+  "scenes": [
+    {
+      "id": "nas-architecture",
+      "narration": "Na pierwszej planszy droga do danych zaczyna się przy stacji roboczej. Użytkownik otwiera plik w udostępnionym folderze. Żądanie przechodzi przez sieć lokalną do serwera NAS, na przykład przez protokół es em be albo en ef es. Serwer zarządza systemem plików i sam odczytuje dane ze swoich dysków. Klient widzi pliki i katalogi."
+    },
+    {
+      "id": "san-architecture",
+      "narration": "Na drugiej planszy host łączy się z macierzą przez sieć przełączników Fajber Czanel. Macierz udostępnia hostowi jednostkę logiczną, oznaczoną na schemacie skrótem LUN. Host widzi ją jak dysk blokowy i może utworzyć na niej własny system plików. Macierz realizuje odczyt i zapis bloków."
+    },
+    {
+      "id": "nas-vs-san",
+      "narration": "Podstawowa różnica dotyczy tego, co otrzymuje klient. W NAS jest to udział plikowy, dobry na przykład dla wspólnych katalogów zespołu. W SAN host otrzymuje urządzenie blokowe, które może wykorzystać jako wolumen bazy danych albo maszyn wirtualnych. SAN może pracować w sieci pokazanej na drugiej planszy albo korzystać z protokołu aj skazi w sieci i pe."
+    }
+  ]
+}

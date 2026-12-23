@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san",
+  "title": "NAS vs. SAN",
+  "language": "pl-PL",
+  "tts": {
+    "provider": "elevenlabs",
+    "voice": "voice-id-from-my-voices",
+    "parameters": {
+      "model_id": "eleven_multilingual_v2",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "speed": 1.0
+      },
+      "max_credits": 2000,
+      "max_requests": 3,
+      "timeout_seconds": 60
+    },
+    "rights": "ElevenLabs Free — wyłącznie testy niekomercyjne."
+  },
+  "scenes": [
+    {
+      "id": "nas-architecture",
+      "narration": "Na pierwszej planszy użytkownik otwiera plik w udostępnionym folderze. Żądanie przechodzi przez lokalną sieć Ethernet do serwera NAS, na przykład przez protokół SMB albo NFS. Serwer zarządza systemem plików i odczytuje dane ze swoich dysków. Klient widzi pliki i katalogi."
+    },
+    {
+      "id": "san-architecture",
+      "narration": "Na drugiej planszy host łączy się z macierzą przez sieć przełączników Fibre Channel. Macierz udostępnia hostowi jednostkę logiczną, oznaczoną na schemacie skrótem LUN. Host widzi ją jak dysk blokowy i może utworzyć na niej własny system plików. Macierz realizuje odczyt i zapis bloków."
+    },
+    {
+      "id": "nas-vs-san",
+      "narration": "Podstawowa różnica dotyczy tego, co otrzymuje klient. NAS udostępnia udział plikowy, dobry na przykład dla wspólnych katalogów zespołu. SAN daje hostowi urządzenie blokowe, które może służyć jako wolumen bazy danych albo maszyn wirtualnych. SAN może korzystać z Fibre Channel lub przesyłać ruch w sieci IP za pomocą iSCSI."
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+# Bezpieczeństwo
+
+## Sekrety i konfiguracja
+
+- Nie zapisuj tokenów, kluczy API, haseł ani danych dostępowych w Git.
+- `.env.example` zawiera wyłącznie puste wartości przykładowe; lokalny `.env`
+  jest ignorowany przez `.gitignore`.
+- `.gitignore` ignoruje pliki na podstawie ich nazw i ścieżek; nie analizuje
+  zawartości i nie zapewnia pełnej ochrony przed ujawnieniem sekretów. Przed
+  commitem sprawdzaj zmiany i używaj zatwierdzonego skanowania sekretów.
+- Przekazuj agentom tylko minimalny zestaw danych i uprawnień potrzebny do
+  zatwierdzonego zadania. Nie umieszczaj sekretów w promptach, logach ani
+  materiałach testowych.
+- Rotuj ujawnione poświadczenia i unieważniaj je u dostawcy; samo usunięcie
+  pliku z bieżącej wersji nie usuwa go z historii Git.
+
+### Klucze ElevenLabs
+
+Dla zatwierdzonych prób używaj pełnego API Key z uprawnieniami tylko do
+Text to Speech, limitem kredytów i datą wygaśnięcia. Key ID identyfikuje
+klucz w panelu. Adapter odczytuje `ELEVENLABS_API_KEY` ze środowiska
+i wysyła go w nagłówku `xi-api-key` do stałego hosta przez HTTPS.
+Procesy FFmpeg, FFprobe i Piper dostają kopię środowiska pomijającą
+`ELEVENLABS_API_KEY`. Raporty błędów używają lokalnych opisów i rozpoznanych
+kodów API. Przekazuj wyłącznie zaufane adaptery Python. Kod działający
+wewnątrz tego samego procesu ma dostęp do jego zasobów.
+[Procedura konfiguracji i limity](ELEVENLABS_INTEGRATION.md#klucz-i-dane)
+
+## Materiały i prywatność
+
+- Zawartość `workspace/` jest lokalna i ignorowana przez Git. Nie zakładaj, że
+  ignorowanie katalogu zastępuje kopię zapasową lub kontrolę dostępu.
+- Zapisuj lokalne materiały robocze i wszystkie wygenerowane materiały wyłącznie
+  w odpowiednich podkatalogach `workspace/`; nie zapisuj ich w `templates/`
+  ani `tests/`, które są przeznaczone do wersjonowania.
+- Przed użyciem zewnętrznych narzędzi sprawdź, jakie dane są wysyłane i gdzie
+  są przechowywane. Nie przesyłaj danych poufnych bez zgody i właściwej
+  podstawy.
+- Materiały wejściowe, źródła i treści wygenerowane powinny być traktowane
+  jako niezaufane do czasu walidacji.
+- Ustal prawa do materiałów, cytowania i licencji przed wykorzystaniem lub
+  archiwizacją.
+
+## Agenci i operacje zewnętrzne
+
+### Research Engine
+
+- Katalog roboczy powinien znajdować się na lokalnym dysku. Workspace oraz
+  odpowiednie katalogi nadrzędne muszą pozostawać pod kontrolą zaufanych
+  procesów z uprawnieniami zapisu. Silnik odrzuca ścieżki bezwzględne
+  wejścia, segmenty nadrzędne, dowiązania symboliczne, dowiązania twarde
+  plików i punkty połączenia Windows. Sprawdza typ pliku przed otwarciem
+  i jego tożsamość po otwarciu. Założenie o zaufanym katalogu dotyczy także
+  równoległych operacji systemowych zmieniających drzewo plików. Przed
+  obsługą niezaufanego współdzielonego zapisu trzeba oprzeć przechodzenie
+  po katalogach na zweryfikowanych uchwytach.
+- Manifesty i źródła podlegają limitom rozmiaru, kodowania oraz złożoności.
+  Treść dokumentów i wymagania raportowania są odczytywane jako dane.
+  Adresy URL stanowią metadane. Raport techniczny zawiera liczby lub kody
+  błędów. Kopie źródeł i cytaty w pakiecie mogą zawierać dane poufne i
+  wymagają kontroli dostępu oraz przeglądu przed dalszym użyciem.
+- Odbiorca zaczyna od walidacji całego pakietu i zapisanych decyzji.
+  SHA-256 pomaga wykryć niespójność danych i wiąże decyzję z konkretną
+  wersją pakietu. Tożsamość w polu `reviewer` jest deklarowana, a wiarygodność
+  decyzji zależy od kontroli dostępu do workspace. W architekturze
+  wieloużytkownikowej potrzebne jest uwierzytelnianie operatorów i ich decyzji.
+- Przed integracją modelu oddzielić instrukcje systemu od treści pobranej,
+  ograniczyć liczbę i długość przekazywanych fragmentów, wyłączyć narzędzia
+  modelu i sprawdzać jego odpowiedź ścisłym schematem. Weryfikować każdy
+  proponowany cytat w lokalnej kopii i zachować ręczne zatwierdzenie.
+  Testy powinny obejmować polecenia wprost, obfuskację, żądania ujawnienia
+  danych i nakłanianie do wywołania narzędzi.
+  [Kontrakt i granice bezpieczeństwa](RESEARCH_ENGINE.md)
+
+### Uprawnienia i zatwierdzenia
+
+- Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git
+  Worktrees.
+- Nie pozwalaj agentom nadpisywać cudzych zmian ani samodzielnie wykonywać
+  publikacji.
+- Operacje mogące naliczać opłaty wymagają uprzedniej, jednoznacznej zgody
+  użytkownika.
+- Kontrola jakości jest obowiązkowa; ostateczną akceptację materiału podejmuje
+  użytkownik.
+
+## Przechowywanie i logi
+
+- Integracja lokalnego archiwum jest w planach. Przed jej wdrożeniem określ uprawnienia, szyfrowanie,
+  retencję, kopie zapasowe i procedurę odtwarzania.
+- Logi powinny zawierać informacje diagnostyczne, nie sekrety ani zbędne
+  dane osobowe; lokalne logi są wykluczone z kontroli wersji.
+- Zgłaszaj podejrzenia ujawnienia danych i incydenty właścicielowi projektu;
+  wstrzymaj operację, która może pogłębić incydent.
+
+## Dokumentacja publiczna i operacyjna
+
+Dokumentacja publiczna obejmuje architekturę, kontrakty, instalację,
+neutralne przykłady konfiguracji, opisy API, zanonimizowane wyniki testów
+i roadmapę. Przykładowy lokalny endpoint można zapisać jako
+`https://inference.example.invalid`, a identyfikator głosu jako symbol
+zastępczy taki jak `VOICE_ID`.
+
+Rzeczywiste adresy urządzeń i usług, topologię, konfigurację kont i
+infrastruktury, źródła prywatne, raporty produkcyjne oraz opis zarządzania
+sekretami przechowuj w zaszyfrowanym magazynie dokumentów poza checkoutem,
+z uprawnieniami dla operatorów i kontrolowaną kopią zapasową. Klucze, tokeny
+i hasła przechowuj w dedykowanym menedżerze sekretów. W dokumentacji
+zapisuj wyłącznie odniesienia do wpisów w tym menedżerze.
+
+Dane robocze umieszczaj w ignorowanym `workspace/`. Jeśli narzędzie wymaga
+lokalnych plików konfiguracji obok checkoutu, użyj ignorowanego
+`config/local/` lub właściwego katalogu lokalnego narzędzia. Przed dodaniem
+pliku do Git sprawdź jego treść i wynik `git check-ignore`. Wykluczenia
+`.gitignore` dotyczą nowych plików. Prywatność starszej wersji wymaga
+sprawdzenia commitów, pozostałych referencji i treści na GitHubie.

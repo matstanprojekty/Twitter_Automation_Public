@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-pronunciation",
+  "title": "NAS vs. SAN — próbki wymowy",
+  "language": "pl-PL",
+  "tts": {
+    "provider": "piper",
+    "voice": "pl_PL-darkman-medium",
+    "pronunciation_dictionary": "pronunciation/nas-san.json",
+    "parameters": {"length_scale": 1.06, "sentence_silence": 0.25},
+    "rights": "Karta pl_PL-darkman-medium wskazuje dane CC0 w całym łańcuchu treningu. Próbki do ręcznego odsłuchu."
+  },
+  "scenes": [
+    {
+      "id": "nas-smb-nfs",
+      "narration": "Serwer NAS udostępnia pliki przez SMB albo NFS. Ruch przechodzi przez Ethernet w lokalnej sieci LAN."
+    },
+    {
+      "id": "san-lun-fibre",
+      "narration": "Sieć SAN łączy host z macierzą przez Fibre Channel. Host otrzymuje jednostkę logiczną LUN. FCP przenosi polecenia SCSI."
+    },
+    {
+      "id": "iscsi-ip",
+      "narration": "Protokół iSCSI działa w sieci IP. Fibre Channel i Ethernet mogą przenosić ruch pamięci masowej."
+    }
+  ]
+}

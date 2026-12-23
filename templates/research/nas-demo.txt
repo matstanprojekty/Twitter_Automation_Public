@@ -1,0 +1,5 @@
+DANE DEMONSTRACYJNE — NAS; przygotowane na potrzeby przykładu projektu.
+
+NAS udostępnia pliki klientom przez sieć. System plików znajduje się po stronie urządzenia NAS.
+SMB i NFS to typowe protokoły udostępniania plików przez NAS.
+Typowe zastosowania NAS obejmują współdzielone katalogi zespołu i repozytoria kopii zapasowych.

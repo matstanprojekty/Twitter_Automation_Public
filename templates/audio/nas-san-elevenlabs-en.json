@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san",
+  "title": "NAS vs. SAN",
+  "language": "en-US",
+  "tts": {
+    "provider": "elevenlabs",
+    "voice": "voice-id-from-my-voices",
+    "parameters": {
+      "model_id": "eleven_multilingual_v2",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "speed": 1.0
+      },
+      "max_credits": 2000,
+      "max_requests": 3,
+      "timeout_seconds": 60
+    },
+    "rights": "ElevenLabs Free — wyłącznie testy niekomercyjne."
+  },
+  "scenes": [
+    {
+      "id": "nas-architecture",
+      "narration": "On the first slide, a workstation opens a file in a shared folder. The request travels over the local Ethernet network to a NAS server using a file-sharing protocol such as SMB or NFS. The NAS manages the file system and reads data from its own disks. The client sees files and folders."
+    },
+    {
+      "id": "san-architecture",
+      "narration": "On the second slide, a host connects to a storage array through a Fibre Channel switch fabric. The array presents a logical unit, identified here as a LUN. The host sees a block device and can create its own file system on it. The array handles block reads and writes."
+    },
+    {
+      "id": "nas-vs-san",
+      "narration": "The difference is what the client receives. A NAS offers a file share, for example a folder for a team. A SAN gives the host a block device it can use for a database or virtual machine volume. A SAN can use Fibre Channel as shown on the previous slide, or carry storage traffic over an IP network with iSCSI."
+    }
+  ]
+}

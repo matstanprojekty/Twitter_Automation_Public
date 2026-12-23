@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "language": "en-US",
+  "resolution": {"width": 1920, "height": 1080},
+  "branding": {"theme": "educational-dark"},
+  "boards": [
+    {
+      "id": "nas-architecture",
+      "title": "NAS architecture",
+      "template": "technical_diagram",
+      "text": {
+        "subtitle": "Network-attached storage · File access over the local network",
+        "takeaway": "The client opens a file in a share. The NAS server manages the file system."
+      },
+      "nodes": [
+        {"id": "client", "title": "Client", "description": "A workstation opens a file in a shared folder."},
+        {"id": "nas", "title": "NAS server", "description": "SMB or NFS shares files from the NAS file system."},
+        {"id": "disks", "title": "NAS drives", "description": "The server stores data on its internal drives."}
+      ],
+      "connections": [
+        {"from": "client", "to": "nas", "label": "SMB / NFS\nLAN", "direction": "bidirectional"},
+        {"from": "nas", "to": "disks", "label": "Internal\nI/O", "direction": "bidirectional"}
+      ],
+      "sources": [
+        {"title": "IBM Think · SAN vs. NAS", "url": "https://www.ibm.com/think/topics/san-vs-nas"}
+      ]
+    },
+    {
+      "id": "san-architecture",
+      "title": "SAN architecture",
+      "template": "technical_diagram",
+      "text": {
+        "subtitle": "Storage area network · Block access over Fibre Channel",
+        "takeaway": "The array presents a logical unit (LUN). The host can create a file system on it."
+      },
+      "nodes": [
+        {"id": "host", "title": "Host", "description": "The server uses the LUN as a block device."},
+        {"id": "fabric", "title": "FC fabric", "description": "Switches carry traffic from the host to the array."},
+        {"id": "array", "title": "SAN array", "description": "The array presents the LUN and reads or writes blocks."}
+      ],
+      "connections": [
+        {"from": "host", "to": "fabric", "label": "Fibre Channel", "direction": "bidirectional"},
+        {"from": "fabric", "to": "array", "label": "Fibre Channel", "direction": "bidirectional"}
+      ],
+      "sources": [
+        {"title": "IBM Think · SAN vs. NAS", "url": "https://www.ibm.com/think/topics/san-vs-nas"},
+        {"title": "IBM Think · Storage Area Network", "url": "https://www.ibm.com/think/topics/storage-area-network"}
+      ]
+    },
+    {
+      "id": "nas-vs-san",
+      "title": "NAS vs. SAN",
+      "template": "technology_comparison",
+      "text": {
+        "subtitle": "How does an application access its data?",
+        "takeaway": "A NAS provides a file share. A SAN presents a block device to the host."
+      },
+      "subjects": [
+        {"title": "NAS", "description": "Network-attached storage"},
+        {"title": "SAN", "description": "Storage area network"}
+      ],
+      "rows": [
+        {"label": "Access level", "left": "Files and folders", "right": "Blocks in a logical unit (LUN)"},
+        {"label": "File system", "left": "Managed by the NAS server", "right": "Can be created by the host"},
+        {"label": "Common protocols", "left": "SMB or NFS over IP", "right": "FCP over Fibre Channel or iSCSI over IP"},
+        {"label": "Example use", "left": "Shared folders for a team", "right": "Database or virtual machine volumes"}
+      ],
+      "sources": [
+        {"title": "IBM Think · SAN vs. NAS", "url": "https://www.ibm.com/think/topics/san-vs-nas"},
+        {"title": "IBM Think · Storage Area Network", "url": "https://www.ibm.com/think/topics/storage-area-network"}
+      ]
+    }
+  ]
+}
