@@ -94,7 +94,7 @@ class MediaEngineTests(unittest.TestCase):
         self.assertEqual((video["codec_name"], audio["codec_name"]), ("h264", "aac"))
         self.assertEqual((video["width"], video["height"], video["avg_frame_rate"]), (1920, 1080, "30/1"))
         pixels = subprocess.check_output([
-            "ffmpeg", "-v", "error", "-i", str(film), "-vf",
+            tool_path("ffmpeg"), "-v", "error", "-i", str(film), "-vf",
             "select='eq(n,0)+eq(n,16)+eq(n,17)+eq(n,39)+eq(n,40)+eq(n,70)',"
             "crop=2:2:0:0,format=rgb24", "-fps_mode", "passthrough", "-f", "rawvideo", "-",
         ])
@@ -148,7 +148,7 @@ class MediaEngineTests(unittest.TestCase):
         scratch.mkdir()
         bad_film = scratch / "wrong-resolution.mp4"
         subprocess.run([
-            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=320x180:r=30",
+            tool_path("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=s=320x180:r=30",
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "1",
             "-c:v", "libx264", "-c:a", "aac", "-brand", "mp42", str(bad_film),
         ], check=True)

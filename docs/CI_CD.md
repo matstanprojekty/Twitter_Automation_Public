@@ -90,9 +90,12 @@ limitom i opłatom planu GitHub. [Standardowe runnery i rozliczenia](https://doc
   interfejsu poza loopbackiem.
   Windows zakłada reguły blokujące ruch wychodzący znanych programów
   używanych przez testy, czyli Pythona, FFmpeg, FFprobe i `cmd.exe`.
-  Przed startem testów sprawdza efektywne profile i reguły zapory dla
-  konkretnych ścieżek programów. Blokada Windows obejmuje wskazane pliki
-  wykonywalne, więc nowe programy potomne wymagają ponownego przeglądu.
+  Skrypt używa ścieżki z `setup-python`, plików z katalogu zweryfikowanego
+  archiwum Gyan i systemowego `cmd.exe`. W sprawdzonej konfiguracji
+  zapory porównuje `sys.executable` oraz wyniki `shutil.which` dla
+  narzędzi multimedialnych z programami przypisanymi do reguł.
+  Błąd weryfikacji zatrzymuje testy. Nowe programy potomne wymagają
+  ponownego przeglądu zabezpieczeń.
 - Testy tworzą krótkie syntetyczne materiały. Uruchomienie podstawowego
   zestawu nie wymaga modeli Piper, LLM, OpenBota, połączeń z prywatną
   infrastrukturą ani kredytów ElevenLabs.
@@ -214,3 +217,35 @@ a kontrola blokuje przyjęcie zmian do czasu usunięcia zgłoszonej podatności.
 Po opublikowaniu wydania z poprawką zaktualizuj zależność i ponów audyt
 oraz testy macierzy. [Zgłoszenie Pillow](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) ·
 [Wydania Pillow w PyPI](https://pypi.org/project/pillow/#history)
+
+## Poprawki po pierwszym przebiegu
+
+W obu zadaniach Windows `Get-Command -CommandType Application` zwrócił
+wiele dopasowań, a `New-NetFirewallRule` odrzucił tablicę jako wartość
+`Program`. Skrypt `windows_offline.ps1` waliduje ścieżki plików i reguły
+efektywne. Dwa testy modułów używają teraz jawnie rozwiązanych ścieżek
+FFmpeg i `cmd.exe`, zgodnych z regułami w CI. Regresje uruchamiane przez
+`test_windows_offline.ps1` obejmują wiele interpreterów w PATH, brak
+pliku, katalog zamiast programu, ścieżkę względną, nieaktywną regułę
+i filtr przypisany do innej ścieżki. Posługują się atrapami cmdletów
+zapory i uruchamiają wyłącznie mały lokalny skrypt kontrolny.
+
+Ubuntu wykryło CRLF w zmienionych liniach `README.md`, `docs/ROADMAP.md`
+i `docs/SECURITY.md`. Lokalna konfiguracja Git traktowała końcowe CR jako
+poprawne. Główne `.gitattributes` określa LF dla tekstu i chroni formaty
+binarne. W tej zmianie przekonwertowano trzy wskazane dokumenty i dwa
+edytowane pliki testów. Pozostałe historyczne bloby CRLF zostają w swoich
+obecnych wersjach. Szerszą migrację warto wykonać osobno i skontrolować
+przy niej dane, których sumy zależą od bajtów. Szczegółowa reguła dla
+źródeł demonstracyjnych Research Engine i ich bajty pozostały bez zmian.
+
+Lokalna regresja jest wykonywana na Pythonie 3.14. Obie wersje
+interpretera nadal należą do macierzy GitHub Actions. Lokalne atrapy
+sprawdzają dobór plików i zatrzymanie przed testami w razie błędu
+konfiguracji. W lokalnym przebiegu na Pythonie 3.14.0 zaliczono 138
+testów, pominięto test symlinku z powodu uprawnień, a sześć regresji
+zapory przeszło. Sprawdzono składnię, Gitleaks, ścieżki, sumy źródeł
+demonstracyjnych i `git diff --check` z ustawieniami Linux dla całego PR.
+Pierwsze wykonanie nowego skryptu na rzeczywistych runnerach
+ma potwierdzić reguły zapory. Oczekiwany błąd audytu Pillow pozostaje
+blokujący do czasu zweryfikowania poprawionego wydania.

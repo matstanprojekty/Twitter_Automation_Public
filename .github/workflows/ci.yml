@@ -33,6 +33,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
         with:
           python-version: ${{ matrix.python }}
 
@@ -63,7 +64,9 @@ jobs:
           }
           & "$env:ProgramFiles\7-Zip\7z.exe" x $archive "-o$env:RUNNER_TEMP" -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin' >> $env:GITHUB_PATH
+          $mediaDirectory = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin'
+          $mediaDirectory >> $env:GITHUB_PATH
+          "CI_MEDIA_DIRECTORY=$mediaDirectory" >> $env:GITHUB_ENV
 
       - name: Verify FFmpeg, FFprobe, encoders, and file-based filters
         shell: bash
@@ -101,44 +104,22 @@ jobs:
               exec python .github/scripts/run_tests.py
             ' -- "$runner_netns"
 
+      - name: Verify Windows isolation regressions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CI_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: ./.github/scripts/test_windows_offline.ps1 -PythonPath $env:CI_PYTHON -ScratchRoot $env:RUNNER_TEMP
+
       - name: Run unittest with outbound firewall rules on Windows
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          CI_PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
-          $group = "Offline CI $env:GITHUB_RUN_ID"
-          $disabled = @(Get-NetFirewallProfile | Where-Object Enabled -eq 'False')
-          try {
-            $rules = @()
-            foreach ($tool in 'python.exe', 'ffmpeg.exe', 'ffprobe.exe', 'cmd.exe') {
-              $program = (Get-Command $tool -CommandType Application).Source
-              $rule = New-NetFirewallRule -DisplayName "$group $tool" -Group $group -Program $program `
-                -Direction Outbound -Action Block -Profile Any
-              $rules += @{ Name = $rule.Name; Program = $program }
-            }
-            foreach ($profile in $disabled) {
-              Set-NetFirewallProfile -Profile $profile.Name -Enabled True
-            }
-            $inactive = Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object {
-              $_.Enabled -ne 'True' -or $_.AllowLocalFirewallRules -eq 'False'
-            }
-            if ($inactive) { throw 'Active firewall policy does not enable local rules on all profiles' }
-            foreach ($rule in $rules) {
-              $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
-              if ($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or
-                  $active.Action -ne 'Block' -or $active.Profile -ne 'Any' -or
-                  ($active | Get-NetFirewallApplicationFilter).Program -ne $rule.Program) {
-                throw "Expected an active outbound block for $($rule.Program)"
-              }
-            }
-            Write-Output 'Verified effective outbound firewall rules for the test executables'
-            python .github/scripts/run_tests.py
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally {
-            Remove-NetFirewallRule -Group $group -ErrorAction SilentlyContinue
-            foreach ($profile in $disabled) {
-              Set-NetFirewallProfile -Profile $profile.Name -Enabled False
-            }
-          }
+          . ./.github/scripts/windows_offline.ps1
+          Invoke-CiWindowsTests -PythonPath $env:CI_PYTHON -MediaDirectory $env:CI_MEDIA_DIRECTORY `
+            -TestScript .github/scripts/run_tests.py
 
   security:
     name: Security and workflow checks
