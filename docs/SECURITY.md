@@ -92,6 +92,10 @@ bez kluczy usług w testach. W razie wykrycia poświadczenia w PR
 wstrzymaj scalanie i niezwłocznie unieważnij oraz wymień klucz.
 [Zakres kontroli CI i zasady izolacji](CI_CD.md#bezpieczeństwo-i-ograniczenia-mvp)
 
+Na Windows reguły wychodzące obejmują cztery wskazane programy. Kontrola
+potwierdza efektywne reguły i ścieżki plików, a pomiar ruchu do odrębnego
+odbiornika wymaga kontrolowanego środowiska. [Weryfikacja zapory Windows](CI_CD.md#weryfikacja-reguł-windows-i-pomiar-ruchu)
+
 ## Przechowywanie i logi
 
 - Integracja lokalnego archiwum jest w planach. Przed jej wdrożeniem określ uprawnienia, szyfrowanie,

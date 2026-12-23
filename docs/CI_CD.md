@@ -93,9 +93,11 @@ limitom i opłatom planu GitHub. [Standardowe runnery i rozliczenia](https://doc
   Skrypt używa ścieżki z `setup-python`, plików z katalogu zweryfikowanego
   archiwum Gyan i systemowego `cmd.exe`. W sprawdzonej konfiguracji
   zapory porównuje `sys.executable` oraz wyniki `shutil.which` dla
-  narzędzi multimedialnych z programami przypisanymi do reguł.
-  Błąd weryfikacji zatrzymuje testy. Nowe programy potomne wymagają
-  ponownego przeglądu zabezpieczeń.
+  narzędzi multimedialnych z programami przypisanymi do reguł. Następnie
+  uruchamia po ścieżkach z reguł `ffmpeg -version`, `ffprobe -version`
+  i `cmd /d /c ver`. Błąd weryfikacji zatrzymuje testy. Ochrona obejmuje
+  cztery wskazane pliki wykonywalne. Inne programy potomne wymagają
+  osobnej oceny, a nieufny kod wymaga kontroli egress poza procesami PR.
 - Testy tworzą krótkie syntetyczne materiały. Uruchomienie podstawowego
   zestawu nie wymaga modeli Piper, LLM, OpenBota, połączeń z prywatną
   infrastrukturą ani kredytów ElevenLabs.
@@ -110,6 +112,66 @@ limitom i opłatom planu GitHub. [Standardowe runnery i rozliczenia](https://doc
   `requirements.txt`. Wersje poprawek Pythona, pakietu FFmpeg na Ubuntu
   i obrazów runnerów mogą się zmieniać. Wersje i sumy pobieranych
   binariów należy aktualizować po sprawdzeniu kolejnych oficjalnych wydań.
+
+### Weryfikacja reguł Windows i pomiar ruchu
+
+Drugi przebieg potwierdził odczyt reguł z `ActiveStore` i dopasowanie
+ścieżek na obu runnerach Windows. Lokalne regresje sprawdzają logikę
+na atrapach cmdletów zapory. Kontrola efektywnej konfiguracji i uruchomienie
+programów po właściwych ścieżkach nie mierzą przepływu pakietów.
+
+Obecna macierz nie ma osiągalnego, odizolowanego odbiornika ruchu
+testowego. Kontenery usług GitHub Actions wymagają runnera Linux,
+a zagnieżdżona wirtualizacja nie ma gwarancji wsparcia na standardowych
+runnerach. Punkt na tej samej maszynie badałby lokalny ruch loopback,
+który Windows Filtering Platform odróżnia od ruchu do innego hosta.
+Workflow pozostaje przy weryfikacji konfiguracji i nie wysyła próbnych
+żądań do publicznych usług.
+[Kontenery usług GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) ·
+[Runnery hostowane przez GitHub](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners) ·
+[Flagi Windows Filtering Platform](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-condition-flags-)
+
+Do osobno zatwierdzonego pomiaru na jednorazowej maszynie Windows użyj
+kontrolowanego odbiornika w odizolowanej sieci. Odbiornik ma zwracać
+wyłącznie syntetyczną próbkę. Dla każdej badanej aplikacji potwierdź
+odpowiedź przed utworzeniem blokady, po jej zastosowaniu potwierdź
+odrzucenie połączenia i sprawdź niezależnym klientem, czy odbiornik dalej
+odpowiada. Powiąż próbę z wpisem blokady WFP dla dokładnej aplikacji,
+adresu i portu. Sam timeout nie wystarcza. Próbę należy ograniczyć do
+programów, które same inicjują połączenie. Uruchomienie klienta przez
+`cmd.exe` mierzy klienta, więc dla samego `cmd.exe` utrzymujemy
+kontrolę reguły i uruchomienia pliku.
+
+Skrypt zapamiętuje początkowy stan tylko tych profili, które skutecznie
+włączył. Przy sprzątaniu usuwa reguły utworzone przez ten przebieg
+i przywraca zmienione profile. Każda operacja ma osobną obsługę błędu.
+Skrypt zgłasza wszystkie dodatkowe błędy sprzątania i zachowuje
+pierwotny błąd kroku. Błąd samego sprzątania również kończy krok błędem.
+
+### Powtarzalność instalacji i zakres audytu
+
+`requirements.txt` przypina Pillow przez `==`. Instalacja jawnie wybiera
+publiczne PyPI, dopuszcza tylko wheele i wyłącza automatyczne pobieranie
+zależności pośrednich. Pin wersji pozwala pobrać różne wheele dla
+wspieranych systemów i wersji Pythona. PyPI udostępnia SHA-256 każdego
+pliku w metadanych wydania. Osobny etap hardeningu powinien zweryfikować
+wheele dla czterech pozycji macierzy, zapisać ich sumy w przeglądanym
+pliku blokady i instalować przy użyciu `pip --require-hashes`.
+Zmiana formatu wymaga równoczesnej aktualizacji walidatora zależności.
+[Instalacja z weryfikacją sum pip](https://pip.pypa.io/en/stable/topics/secure-installs/)
+
+`pip-audit` ma przypiętą wersję, a jego zależności pośrednie są rozwiązywane
+przy instalacji narzędzia. Dla narzędzi CI warto przygotować oddzielną
+blokadę wraz z sumami, łącznie z zależnościami pośrednimi. Archiwa Gitleaks,
+actionlint i FFmpeg dla Windows mają przypięte sumy. Pakiety FFmpeg i
+fontów w APT są pobierane z bieżących indeksów Ubuntu. Przed przypięciem
+konkretnych pakietów APT warto ustalić procedurę odświeżania poprawek
+bezpieczeństwa i wybrać źródło umożliwiające odtworzenie wersji.
+
+Obowiązkowy audyt obejmuje `requirements.txt`. Opcjonalny
+`requirements-audio.txt` z Piperem i jego zależności pozostają poza
+podstawowym CI. Włączenie osobnego audytu tego środowiska wymaga
+osobnego przeglądu zakresu. Modele głosowe są poza audytem pakietów Python.
 
 ## Odtworzenie lokalne
 
@@ -169,36 +231,24 @@ python -m pip_audit --strict --disable-pip --no-deps -r requirements.txt
 [Ochrona gałęzi](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ·
 [Ręczne uruchomienie workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
-## Weryfikacja wdrożenia
+## Wyniki przebiegów GitHub
 
-Zmiana dodaje workflow i dwa skrypty kontrolne w `.github/` oraz tę
-instrukcję. Aktualizuje też `README.md`, `SECURITY.md` i `ROADMAP.md`.
-Kod i zestawy testów silników pozostały w wersji bazowej.
+Drugi przebieg PR #1 zakończył się wynikiem **4/5**. Obie pozycje Ubuntu
+zaliczyły po 138 testów, z jednym pominiętym testem punktu połączenia
+katalogu Windows. Obie pozycje Windows zaliczyły po 139 testów i sześć
+ówczesnych regresji zapory. Na Ubuntu potwierdzono osobną przestrzeń nazw
+sieci. Na Windows potwierdzono konfigurację reguł dla czterech programów.
+Gitleaks, actionlint, kontrola ścieżek i `git diff --check` przeszły.
+Jedyny błąd pochodził z `pip-audit`.
+[Drugi przebieg CI](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51431468332)
 
-Lokalnie na Windows oba interpretery, Python 3.13.17 i 3.14.0, wykryły
-po 139 testów. W każdym przebiegu 138 zaliczono, a test symlinku pominięto
-z powodu uprawnień. Actionlint zweryfikował workflow, a Git Bash i
-PowerShell sprawdziły składnię kroków. Sprawdzono cztery pozycje macierzy
-oraz FFmpeg 9.1, FFprobe i trzy wymagane enkodery. Próba w piaskownicy
-Windows zakończyła się błędami tworzenia dowiązań. Właściwe wyniki testów
-pochodzą z powtórzeń poza tym ograniczeniem z aktywnym audytem operacji
-sieciowych w Pythonie. Ubuntu, reguły zapory na runnerze Windows i pełny
-przebieg GitHub Actions wymagają weryfikacji po otwarciu PR.
+Workflow wywołuje cztery skrypty z `.github/scripts/`. Python sprawdza
+zawartość checkoutu i uruchamia podstawową regresję. Dwa skrypty PowerShell
+ustawiają blokady Windows i testują ich logikę na atrapach. Dwa istniejące
+testy silników wywołują FFmpeg i `cmd.exe` po rozwiązanych ścieżkach.
+Kod i kontrakty silników zachowują dotychczasowe zachowanie.
 
-Gitleaks zakończył skan historii i proponowanego drzewa bez wykrycia
-sekretów. W tym samym drzewie kontrola ścieżek i `git diff --check`
-przeszły poprawnie. Próba z dwoma syntetycznymi wpisami w tymczasowym
-indeksie potwierdziła blokadę prywatnych ścieżek, a próba DNS została
-przerwana przez audyt Pythona przed wyszukaniem adresu.
-
-W audycie 024A ponowiono oba przebiegi lokalne i otrzymano te same
-wyniki. Actionlint potwierdził końcową macierz, a lokalny FFmpeg 9.1
-przetworzył klatkę z filtrem wczytanym z pliku. Symulacja kroku Windows
-potwierdziła, że wyłączony profil lub reguła dla niewłaściwego programu
-przerywa krok przed uruchomieniem testów. Symulacja użyła atrap poleceń
-zapory. Pierwszy przebieg na GitHubie ma potwierdzić rzeczywiste reguły
-zapory, osobną przestrzeń nazw na Ubuntu i działanie pakietu FFmpeg
-z obrazu Ubuntu. Klucze ElevenLabs ani LLM nie są potrzebne do kontroli.
+## Status Pillow
 
 Audyt lokalny wykrył CVE-2026-137940 w `Pillow==13.0.0`. Zgłoszenie
 dotyczy operacji dzielenia całkowitego i modulo w `PIL.ImageMath`
@@ -218,34 +268,22 @@ Po opublikowaniu wydania z poprawką zaktualizuj zależność i ponów audyt
 oraz testy macierzy. [Zgłoszenie Pillow](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) ·
 [Wydania Pillow w PyPI](https://pypi.org/project/pillow/#history)
 
-## Poprawki po pierwszym przebiegu
+## Poprawki po przeglądzie 024C
 
-W obu zadaniach Windows `Get-Command -CommandType Application` zwrócił
-wiele dopasowań, a `New-NetFirewallRule` odrzucił tablicę jako wartość
-`Program`. Skrypt `windows_offline.ps1` waliduje ścieżki plików i reguły
-efektywne. Dwa testy modułów używają teraz jawnie rozwiązanych ścieżek
-FFmpeg i `cmd.exe`, zgodnych z regułami w CI. Regresje uruchamiane przez
-`test_windows_offline.ps1` obejmują wiele interpreterów w PATH, brak
-pliku, katalog zamiast programu, ścieżkę względną, nieaktywną regułę
-i filtr przypisany do innej ścieżki. Posługują się atrapami cmdletów
-zapory i uruchamiają wyłącznie mały lokalny skrypt kontrolny.
+Przygotowano osobny zestaw zmian 57 historycznych plików CRLF zgodnie
+z `.gitattributes`. Każdy plik porównano bajtowo z odpowiednim blobem
+sprzed normalizacji po zastosowaniu wyłącznie zamiany CRLF na LF.
+`requirements.txt` przeszedł tę samą konwersję za zgodą właściciela.
+Przypięcia pozostały identyczne. Licencja i oba pliki źródłowe Research
+Engine zachowały bajty, a ich sumy SHA-256 nadal odpowiadają manifestowi.
 
-Ubuntu wykryło CRLF w zmienionych liniach `README.md`, `docs/ROADMAP.md`
-i `docs/SECURITY.md`. Lokalna konfiguracja Git traktowała końcowe CR jako
-poprawne. Główne `.gitattributes` określa LF dla tekstu i chroni formaty
-binarne. W tej zmianie przekonwertowano trzy wskazane dokumenty i dwa
-edytowane pliki testów. Pozostałe historyczne bloby CRLF zostają w swoich
-obecnych wersjach. Szerszą migrację warto wykonać osobno i skontrolować
-przy niej dane, których sumy zależą od bajtów. Szczegółowa reguła dla
-źródeł demonstracyjnych Research Engine i ich bajty pozostały bez zmian.
-
-Lokalna regresja jest wykonywana na Pythonie 3.14. Obie wersje
-interpretera nadal należą do macierzy GitHub Actions. Lokalne atrapy
-sprawdzają dobór plików i zatrzymanie przed testami w razie błędu
-konfiguracji. W lokalnym przebiegu na Pythonie 3.14.0 zaliczono 138
-testów, pominięto test symlinku z powodu uprawnień, a sześć regresji
-zapory przeszło. Sprawdzono składnię, Gitleaks, ścieżki, sumy źródeł
-demonstracyjnych i `git diff --check` z ustawieniami Linux dla całego PR.
-Pierwsze wykonanie nowego skryptu na rzeczywistych runnerach
-ma potwierdzić reguły zapory. Oczekiwany błąd audytu Pillow pozostaje
-blokujący do czasu zweryfikowania poprawionego wydania.
+Zaliczono wszystkie 11 regresji PowerShell, w tym przywrócenie zmienionych
+profili, błąd włączania, niewykonywalne narzędzie i współwystępujące
+błędy pracy oraz sprzątania. Pełny przebieg na Pythonie 3.14.0 dał 138
+zaliczonych testów i jedno pominięcie symlinku z powodu uprawnień.
+Uruchomił rzeczywiste pliki wykonywalne przy ograniczonym PATH i użył
+atrap zapory. Actionlint, Gitleaks, kontrola ścieżek i `git diff --check`
+z ustawieniami Linux przeszły. Świeżo wyeksportowane drzewo w osobnym
+indeksie nie wykazało zmian przy `core.autocrlf=false` i `true`.
+Macierz GitHub nadal obejmuje Pythona 3.13 i 3.14. Zmiany po 024C wymagają
+kontrolowanego przebiegu na hostowanych runnerach.

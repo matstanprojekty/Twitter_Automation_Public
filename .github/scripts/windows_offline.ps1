@@ -13,6 +13,7 @@ function Resolve-CiExecutable {
 }
 
 function Invoke-CiWindowsTests {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$PythonPath,
         [Parameter(Mandatory)][string]$MediaDirectory,
@@ -29,6 +30,9 @@ function Invoke-CiWindowsTests {
     }
     $group = "Offline CI $([guid]::NewGuid())"
     $rules = @()
+    $changedProfiles = @()
+    $primaryError = $null
+    $cleanupErrors = [Collections.Generic.List[string]]::new()
     $previousPath = $env:PATH
     $previousComSpec = $env:ComSpec
     $previousSearchPolicy = $env:NoDefaultCurrentDirectoryInExePath
@@ -39,8 +43,10 @@ function Invoke-CiWindowsTests {
                 -Program $programs[$name] -Direction Outbound -Action Block -Profile Any
             $rules += @{ Name = $ruleName; Program = $programs[$name] }
         }
-        foreach ($profile in Get-NetFirewallProfile | Where-Object Enabled -eq 'False') {
-            Set-NetFirewallProfile -Profile $profile.Name -Enabled True
+        foreach ($profile in Get-NetFirewallProfile -PolicyStore PersistentStore | Where-Object Enabled -eq 'False') {
+            $original = @{ Name = $profile.Name; Enabled = $profile.Enabled }
+            Set-NetFirewallProfile -PolicyStore PersistentStore -Profile $original.Name -Enabled True
+            $changedProfiles += $original
         }
         $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
         if ($profiles.Count -ne 3 -or ($profiles | Where-Object {
@@ -77,15 +83,45 @@ function Invoke-CiWindowsTests {
                 throw "Resolved $($names[$i]) differs from its firewall rule"
             }
         }
+        Assert-CiNativeProgram $programs['ffmpeg.exe'] @('-version') '^ffmpeg version '
+        Assert-CiNativeProgram $programs['ffprobe.exe'] @('-version') '^ffprobe version '
+        Assert-CiNativeProgram $programs['cmd.exe'] @('/d', '/c', 'ver') '.'
         Write-Output 'Verified effective outbound firewall rules for the test executables'
         & $python $TestScript
         if ($LASTEXITCODE -ne 0) { throw "Python tests failed with exit code $LASTEXITCODE" }
+    } catch {
+        $primaryError = $_
     } finally {
         $env:PATH = $previousPath
         $env:ComSpec = $previousComSpec
         $env:NoDefaultCurrentDirectoryInExePath = $previousSearchPolicy
         foreach ($rule in $rules) {
-            Remove-NetFirewallRule -Name $rule.Name
+            try {
+                Remove-NetFirewallRule -Name $rule.Name
+            } catch {
+                $cleanupErrors.Add("Remove rule $($rule.Name): $($_.Exception.Message)")
+            }
         }
+        foreach ($profile in $changedProfiles) {
+            try {
+                Set-NetFirewallProfile -PolicyStore PersistentStore -Profile $profile.Name -Enabled $profile.Enabled
+            } catch {
+                $cleanupErrors.Add("Restore profile $($profile.Name): $($_.Exception.Message)")
+            }
+        }
+    }
+    foreach ($failure in $cleanupErrors) {
+        Write-Warning "Firewall cleanup failed: $failure" -WarningAction Continue
+    }
+    if ($null -ne $primaryError) { $PSCmdlet.ThrowTerminatingError($primaryError) }
+    if ($cleanupErrors.Count) { throw "Firewall cleanup failed in $($cleanupErrors.Count) operation(s)" }
+}
+
+function Assert-CiNativeProgram {
+    param([string]$Program, [string[]]$Arguments, [string]$ExpectedOutput)
+
+    $output = @(& $Program @Arguments)
+    if ($LASTEXITCODE -ne 0 -or !($output -match $ExpectedOutput)) {
+        throw "Expected a working $([IO.Path]::GetFileName($Program)) at its firewall rule path"
     }
 }
