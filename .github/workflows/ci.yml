@@ -1,0 +1,222 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+        python: ['3.13', '3.14']
+    env:
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install public Python dependencies
+        shell: bash
+        run: |
+          python .github/scripts/check_repository.py
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --no-deps -r requirements.txt
+          python -m pip check
+
+      - name: Install FFmpeg and fonts on Ubuntu
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+
+      - name: Install FFmpeg on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build.7z'
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 120
+          $hash = '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $hash) {
+            throw 'FFmpeg archive checksum mismatch'
+          }
+          & "$env:ProgramFiles\7-Zip\7z.exe" x $archive "-o$env:RUNNER_TEMP" -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin' >> $env:GITHUB_PATH
+
+      - name: Verify FFmpeg, FFprobe, encoders, and file-based filters
+        shell: bash
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          encoders=$(ffmpeg -hide_banner -encoders)
+          for encoder in libx264 aac libmp3lame; do
+            if ! grep -Eq "^[[:space:]]+[AV][^[:space:]]*[[:space:]]+${encoder}[[:space:]]" <<< "$encoders"; then
+              echo "Required FFmpeg encoder missing: $encoder"
+              exit 1
+            fi
+          done
+          cd "$(mktemp -d)"
+          printf '[0:v]null[out]\n' > filters.txt
+          MSYS2_ARG_CONV_EXCL='-/filter_complex' ffmpeg -v error -nostdin \
+            -f lavfi -i color=s=16x16:r=1 -/filter_complex filters.txt \
+            -map '[out]' -frames:v 1 -f null -
+
+      - name: Run unittest without network on Ubuntu
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          runner_netns=$(readlink /proc/self/ns/net)
+          sudo --non-interactive unshare --net \
+            setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+            env "PATH=$PATH" "HOME=$HOME" PYTHONUTF8=1 bash -euo pipefail -c '
+              isolated_netns=$(readlink /proc/self/ns/net)
+              interfaces=$(ip -o link show | cut -d: -f2 | tr -d " ")
+              if [[ "$isolated_netns" == "$1" || "$interfaces" != lo ]]; then
+                echo "Expected a separate network namespace with only loopback"
+                exit 1
+              fi
+              echo "Verified isolated network namespace"
+              exec python .github/scripts/run_tests.py
+            ' -- "$runner_netns"
+
+      - name: Run unittest with outbound firewall rules on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $group = "Offline CI $env:GITHUB_RUN_ID"
+          $disabled = @(Get-NetFirewallProfile | Where-Object Enabled -eq 'False')
+          try {
+            $rules = @()
+            foreach ($tool in 'python.exe', 'ffmpeg.exe', 'ffprobe.exe', 'cmd.exe') {
+              $program = (Get-Command $tool -CommandType Application).Source
+              $rule = New-NetFirewallRule -DisplayName "$group $tool" -Group $group -Program $program `
+                -Direction Outbound -Action Block -Profile Any
+              $rules += @{ Name = $rule.Name; Program = $program }
+            }
+            foreach ($profile in $disabled) {
+              Set-NetFirewallProfile -Profile $profile.Name -Enabled True
+            }
+            $inactive = Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object {
+              $_.Enabled -ne 'True' -or $_.AllowLocalFirewallRules -eq 'False'
+            }
+            if ($inactive) { throw 'Active firewall policy does not enable local rules on all profiles' }
+            foreach ($rule in $rules) {
+              $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
+              if ($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or
+                  $active.Action -ne 'Block' -or $active.Profile -ne 'Any' -or
+                  ($active | Get-NetFirewallApplicationFilter).Program -ne $rule.Program) {
+                throw "Expected an active outbound block for $($rule.Program)"
+              }
+            }
+            Write-Output 'Verified effective outbound firewall rules for the test executables'
+            python .github/scripts/run_tests.py
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-NetFirewallRule -Group $group -ErrorAction SilentlyContinue
+            foreach ($profile in $disabled) {
+              Set-NetFirewallProfile -Profile $profile.Name -Enabled False
+            }
+          }
+
+  security:
+    name: Security and workflow checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check tracked paths and dependency input
+        id: repository
+        run: python3 .github/scripts/check_repository.py
+
+      - name: Scan secrets with Gitleaks 8.30.1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          tools=$(mktemp -d)
+          archive="$tools/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$tools" gitleaks
+          printf '[extend]\nuseDefault = true\n' > "$tools/defaults.toml"
+          touch "$tools/.gitleaksignore"
+          scan_opts=(--no-banner --redact=100 --config "$tools/defaults.toml" --gitleaks-ignore-path "$tools/.gitleaksignore" --ignore-gitleaks-allow)
+          "$tools/gitleaks" git "${scan_opts[@]}" --log-opts='--full-history --diff-merges=first-parent HEAD' .
+          "$tools/gitleaks" dir "${scan_opts[@]}" .
+
+      - name: Validate workflows with actionlint 1.7.12
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          tools=$(mktemp -d)
+          archive="$tools/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$tools" actionlint
+          "$tools/actionlint" -color
+
+      - name: Audit Python dependencies with pip-audit 2.10.1
+        if: ${{ !cancelled() && steps.repository.outcome == 'success' }}
+        run: |
+          audit_env="$RUNNER_TEMP/pip-audit"
+          python3 -m venv "$audit_env"
+          "$audit_env/bin/python" -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: pip-audit==2.10.1
+          "$audit_env/bin/python" -m pip_audit --strict --disable-pip --no-deps -r requirements.txt
+
+      - name: Check whitespace in changes
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              base=$(git rev-parse HEAD^1)
+              ;;
+            push)
+              base=$(jq -er '.before | select(test("^[0-9a-f]{40}$"))' "$GITHUB_EVENT_PATH")
+              if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+                base=$(git hash-object -t tree /dev/null)
+              elif ! git cat-file -e "$base^{commit}"; then
+                git fetch --no-tags origin "$base"
+              fi
+              ;;
+            workflow_dispatch)
+              base=$(git merge-base HEAD origin/main)
+              if [[ "$base" == "$GITHUB_SHA" ]]; then
+                base=$(git rev-parse --verify --quiet HEAD^1 || git hash-object -t tree /dev/null)
+              fi
+              ;;
+          esac
+          if ! git diff --check "$base" HEAD > "$RUNNER_TEMP/diff-check.txt"; then
+            sed '/^+/d' "$RUNNER_TEMP/diff-check.txt"
+            exit 1
+          fi

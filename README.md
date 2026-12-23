@@ -2,7 +2,7 @@
 
 Projekt przygotowuje lokalnie materiały edukacyjne na podstawie
 wersjonowanych manifestów. Obecne MVP obejmuje cztery moduły.
-Planowana nazwa repozytorium publicznego to `Twitter_Automation_Public`.
+Publiczne repozytorium projektu to `Twitter_Automation_Public`.
 
 | Moduł | Dane wejściowe i wynik |
 | --- | --- |
@@ -152,12 +152,16 @@ symbolicznego może zostać pominięty z powodu uprawnień. Cztery testy
 lokalnej syntezy Piper uruchamia się osobno po wskazaniu istniejącej
 instalacji i modeli. [Testy Piper](docs/AUDIO_PRODUCTION_ENGINE.md#testy-i-zakres-zmian)
 
+GitHub Actions sprawdza podstawowe testy na Ubuntu i Windows dla
+Pythona 3.13 oraz 3.14. Kontrole obejmują też poświadczenia, zależności,
+workflow i śledzone pliki. [CI i odtworzenie lokalne](docs/CI_CD.md)
+
 ## Ograniczenia MVP i rozwój
 
 Research korzysta z lokalnych źródeł i wymaga decyzji operatora. Silniki
 działają na lokalnych danych, a workspace wymaga zaufanych procesów z prawem
 zapisu. Synteza zdalna jest opcjonalna. Pełny przepływ od briefu do materiału,
-Script Production Engine, napisy, QA, CI w GitHub Actions, integracja OpenBot,
+Script Production Engine, napisy, QA, integracja OpenBot,
 RAG i infrastruktura inferencyjna należą do [roadmapy](docs/ROADMAP.md).
 
 ## Katalogi
