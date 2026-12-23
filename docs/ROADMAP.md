@@ -20,9 +20,10 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 
 - Zweryfikować Research Engine MVP z właścicielem projektu.
   [Kontrakt i demonstracja NAS vs. SAN](RESEARCH_ENGINE.md)
-- Wdrożyć GitHub Actions CI przed rozpoczęciem Script Production Engine
-  i integracji modeli. Macierz Python 3.13 i 3.14 powinna uruchamiać testy
-  offline, z mockami HTTP dla ElevenLabs i z wymaganymi lokalnymi zależnościami.
+- Przed rozpoczęciem Script Production Engine i integracji modeli potwierdzić
+  pierwszy przebieg [GitHub Actions CI](CI_CD.md) i ręcznie ustawić wymagane
+  kontrole dla `main`. Workflow obejmuje Python 3.13 i 3.14 na Ubuntu
+  i Windows oraz testy z mockami HTTP dla ElevenLabs.
 - Podłączyć walidator Research Package v2 i Research Approval v1 do
   przyszłego Script Production Engine, w tym warunki dopuszczenia twierdzeń.
 - Rozbudować rejestr sprzeczności o strukturalne relacje między
@@ -116,6 +117,6 @@ pozostaje częścią tego przyszłego testu.
   pozostają w prywatnym środowisku. Przenoszenie zmian z archiwum wymaga
   świadomego wyboru i przeglądu plików.
 - Planowany proces przewiduje implementację z pomocą Codex,
-  niezależny przegląd zmian i akceptację właściciela. GitHub Actions ma
-  w przyszłości sprawdzać publiczny kod na jawnych, syntetycznych danych
+  niezależny przegląd zmian i akceptację właściciela. GitHub Actions
+  sprawdza publiczny kod na jawnych, syntetycznych danych
   i mockach HTTP. Publikacja materiałów wymaga osobnej decyzji człowieka.

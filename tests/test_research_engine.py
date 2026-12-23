@@ -188,7 +188,10 @@ class ResearchEngineTests(unittest.TestCase):
         target = self.workspace.parent / "outside"
         target.mkdir()
         (target / "nas-demo.txt").write_bytes(self.source_file().read_bytes())
-        result = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(junction), str(target)], capture_output=True)
+        result = subprocess.run(
+            [os.environ["ComSpec"], "/c", "mklink", "/J", str(junction), str(target)],
+            capture_output=True,
+        )
         self.assertEqual(result.returncode, 0, "Tworzenie punktu połączenia testowego nie powiodło się")
         self.addCleanup(junction.rmdir)
         self.manifest["sources"][0]["local_path"] = "relocated/nas-demo.txt"
