@@ -96,14 +96,14 @@ The media MVP produces a package for manual review. A shared QA stage and a fina
 | Graphic Production Engine | Implemented MVP | Manifest-driven technical diagrams and comparison boards, 1920 × 1080 PNG output, and a video index. [Graphics](docs/GRAPHIC_PRODUCTION_ENGINE.md) |
 | Audio Production Engine | Implemented MVP | Scene narration with local Piper or an optional ElevenLabs adapter, language-specific voices and pronunciation rules, WAV validation, and a video index. [Audio](docs/AUDIO_PRODUCTION_ENGINE.md) |
 | Media Production Engine and review handoff | Implemented MVP | Manifest-driven assembly from PNG and WAV, technical MP4 checks, a report, and a pending manual review record. [Media](docs/MEDIA_PRODUCTION_ENGINE.md) |
-| GitHub Actions CI and security checks | Under development | Implementation and hardening are complete on the PR branch and received independent code review. Integration into `main` is pending. [PR #1](https://github.com/matstanprojekty/Twitter_Automation_Public/pull/1) |
+| GitHub Actions CI and security checks | Under development | Implementation and hardening are complete on the PR branch. Independent code review took place in a separate Codex session outside GitHub's pull request review system. Integration into `main` is pending. [PR #1](https://github.com/matstanprojekty/Twitter_Automation_Public/pull/1) |
 | Script Production Engine | Planned | Turn approved research into scripts and scene specifications. |
 | Subtitle Engine | Planned | Produce and validate timed subtitles for each language. |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
 | Quality Assurance Engine and final approval gate | Planned | Consolidate technical checks and editorial findings, and record approval of the finished material. |
 | Archive and end-to-end validation | Planned | Archive approved packages in controlled local storage and verify the full bilingual workflow from a single idea. [Roadmap](docs/ROADMAP.md) |
 
-At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of five jobs. All four Linux and Windows test jobs across Python 3.13 and 3.14 passed. The security job failed on the known Pillow advisory, and the PR remains open. The workflow is pending merge and is outside the `main` baseline described here. [Actions run](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Pillow advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of five jobs. All four Linux and Windows test jobs across Python 3.13 and 3.14 passed. The security job failed because of a known Pillow vulnerability. PR #1 remains open. Merging it requires fixing the Pillow vulnerability, rerunning the dependency audit, and passing the required CI checks. The workflow is pending merge and is outside the `main` baseline described here. [Actions run](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Pillow advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
 
 ## Example use cases
 
