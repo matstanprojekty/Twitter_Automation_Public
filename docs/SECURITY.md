@@ -72,6 +72,19 @@ wewnątrz tego samego procesu ma dostęp do jego zasobów.
   danych i nakłanianie do wywołania narzędzi.
   [Kontrakt i granice bezpieczeństwa](RESEARCH_ENGINE.md)
 
+### Script Production Engine
+
+- Obowiązuje model zaufanego lokalnego workspace z Research Engine.
+  Manifest jest wczytywany z `workspace/input/` z kontrolą ścieżki,
+  kodowania i limitów. Treść scen i źródeł pozostaje danymi.
+- Zapis i odczyt pakietu sprawdzają Research Package i decyzje dla
+  użytych twierdzeń. Pakiet demonstracyjny wymaga decyzji demonstracyjnych
+  i zachowuje przeznaczenie `demonstration`.
+- Wynik techniczny i ręczny przegląd mają osobne statusy. Człowiek ocenia
+  zgodność narracji i instrukcji wizualnych z dowodami, w tym parafrazy
+  i adaptacje językowe. Każdy pakiet pozostaje w stanie
+  `blocked_pending_script_review`. [Kontrakt i ograniczenia](SCRIPT_PRODUCTION_ENGINE.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git

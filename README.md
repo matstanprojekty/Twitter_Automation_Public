@@ -6,7 +6,7 @@
 
 Twitter Automation is building open infrastructure for turning a single idea into educational material that people can verify, revise, and reuse. The target workflow covers research, scripting, graphics, narration, subtitles, editing, quality assurance, and archiving. A person reviews the material and makes the final publication decision. The name reflects the project's original focus on Twitter. The architecture is designed for materials that can be used across platforms.
 
-Today, `main` contains four separately runnable MVP engines for research, graphics, audio, and video assembly. You can try the local research demo or render a short video from synthetic inputs. See [Implementation status](#implementation-status) and [Run locally](#run-locally).
+This checkout contains five separately runnable MVP engines for research, scripting, graphics, audio, and video assembly. You can try the bilingual script demo or assemble a short video from synthetic inputs. See [Implementation status](#implementation-status) and [Run locally](#run-locally).
 
 ## Motivation
 
@@ -58,17 +58,18 @@ The table describes typical ways of working. Capabilities depend on the product,
 
 ## System architecture
 
-Solid engine and review nodes marked MVP correspond to capabilities on `main`. Dashed nodes are planned. The diagram shows the target connections. On `main`, operators start the engines separately and pass artifacts between them. The CI node under development applies to repository changes and sits outside the content flow.
+Solid engine and review nodes marked MVP correspond to implemented capabilities. Dashed nodes are planned. The diagram shows the target connections. Operators start the engines separately. Script packages stop at pending manual review. The CI node under development applies to repository changes and sits outside the content flow.
 
 ```mermaid
 flowchart TD
     Idea["User idea"] --> Orchestrator["Orchestrator (planned)"]
     Orchestrator --> Research["Research Engine (MVP)"]
     Research --> ResearchReview["Human research approval (MVP)"]
-    ResearchReview --> Script["Script Production Engine (planned)"]
-    Script --> Graphics["Graphic Production Engine (MVP)"]
-    Script --> Audio["Audio Production Engine (MVP)"]
-    Script --> Subtitles["Subtitle Engine (planned)"]
+    ResearchReview --> Script["Script Production Engine (MVP)"]
+    Script --> ScriptReview["Pending script review"]
+    ScriptReview -.-> Graphics["Graphic Production Engine (MVP)"]
+    ScriptReview -.-> Audio["Audio Production Engine (MVP)"]
+    ScriptReview -.-> Subtitles["Subtitle Engine (planned)"]
     Audio --> Subtitles
     Graphics --> Media["Media Production Engine (MVP)"]
     Audio --> Media
@@ -81,8 +82,8 @@ flowchart TD
     classDef mvp stroke-width:2px
     classDef planned stroke-dasharray:5 4
     classDef inProgress stroke-width:3px,stroke-dasharray:2 2
-    class Research,ResearchReview,Graphics,Audio,Media mvp
-    class Orchestrator,Script,Subtitles,QA,Final,Archive planned
+    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Media mvp
+    class Orchestrator,Subtitles,QA,Final,Archive planned
     class CI inProgress
 ```
 
@@ -97,7 +98,7 @@ The media MVP produces a package for manual review. A shared QA stage and a fina
 | Audio Production Engine | Implemented MVP | Scene narration with local Piper or an optional ElevenLabs adapter, language-specific voices and pronunciation rules, WAV validation, and a video index. [Audio](docs/AUDIO_PRODUCTION_ENGINE.md) |
 | Media Production Engine and review handoff | Implemented MVP | Manifest-driven assembly from PNG and WAV, technical MP4 checks, a report, and a pending manual review record. [Media](docs/MEDIA_PRODUCTION_ENGINE.md) |
 | GitHub Actions CI and security checks | Under development | Implementation and hardening are complete on the PR branch. Independent code review took place in a separate Codex session outside GitHub's pull request review system. Integration into `main` is pending. [PR #1](https://github.com/matstanprojekty/Twitter_Automation_Public/pull/1) |
-| Script Production Engine | Planned | Turn approved research into scripts and scene specifications. |
+| Script Production Engine | Implemented MVP | Validate manually authored scenes against approved research and save an offline package pending review. [Script Engine](docs/SCRIPT_PRODUCTION_ENGINE.md) |
 | Subtitle Engine | Planned | Produce and validate timed subtitles for each language. |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
 | Quality Assurance Engine and final approval gate | Planned | Consolidate technical checks and editorial findings, and record approval of the finished material. |
@@ -110,7 +111,7 @@ At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of f
 ### NAS vs. SAN in Polish and English
 
 1. **Research.** Start with a brief such as “Explain file access via NAS and block access via SAN to first-year networking students.” Provide local source texts, candidate claims, and supporting excerpts. Run the Research Engine, review the evidence, and record which claims are approved.
-2. **Scripts.** Draft a Polish script and an English adaptation from the same approved claims. Use matching scene IDs for the NAS diagram, SAN diagram, and comparison. Write and review these scripts manually today. Script generation and transfer from approved research are planned.
+2. **Scripts.** Bind the Polish and English drafts to the same approved demonstration research. The six scenes share IDs across languages. Review narration and visual instructions manually. [Script demo](docs/SCRIPT_PRODUCTION_ENGINE.md#demonstracja-nas-vs-san)
 3. **Graphics and narration.** Render the Polish and English graphic manifests, then run each audio manifest with its matching narration and voice. Check how terms such as NAS, SAN, and iSCSI sound in each language. The repository has bilingual graphics and audio examples. The documented English Piper demo was accepted after manual review, while Polish pronunciation of English technical terms needs further work. [Pronunciation audit](docs/AUDIO_PRONUNCIATION_AUDIT.md)
 4. **Assembly and review.** Use language-matched graphic and audio indexes to assemble each MP4 and inspect the technical report. Review the explanations, pronunciation, visual legibility, and pacing in both versions. Timed subtitles, shared QA, and archive integration are planned. After final approval, the owner can publish manually.
 
@@ -137,7 +138,7 @@ Shared manifests, themes, and stable scene identifiers help a series stay consis
 
 ### Requirements and installation
 
-- Python 3.13 or 3.14. The research and video engines use the standard library.
+- Python 3.13 or 3.14. The research, script, and video engines use the standard library.
 - Pillow 13.0.0, currently pinned in `requirements.txt`, for graphics and its tests. See the [CI status](#implementation-status) for the open advisory.
 - Git.
 - FFmpeg and FFprobe on `PATH`, with `libx264` and `aac` encoders. The prototype was tested with FFmpeg and FFprobe 9.1.
@@ -162,6 +163,17 @@ python -m unittest discover -s tests -p test_research_engine.py -v
 ```
 
 The engine validates SHA-256 source checksums and checks quotes against their stated ranges. A v1 manifest produces a Research Package v2 and the command prints the local index path. The reader validates package completeness and integrity. Every claim starts without an approval decision. Use the quotes, supplied verdict, and review queue to make a decision, then record it using `python -m src.research.approval`. [Package contract and approval command](docs/RESEARCH_ENGINE.md#research-approval-v1)
+
+### Script Production Engine
+
+Save a Script Manifest v1 under `workspace/input/` with the research run ID, the Research Package digest, and manually authored scenes.
+
+```powershell
+python -m src.script.engine produce my-script.json
+python -m src.script.engine validate SCRIPT_RUN_ID
+```
+
+The index is saved under `workspace/output/script/`. Validation rechecks the research package and the decisions used by the script. The script remains pending manual review. [Contract and bilingual demo](docs/SCRIPT_PRODUCTION_ENGINE.md)
 
 ### Media Production Engine
 

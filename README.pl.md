@@ -6,7 +6,7 @@
 
 Twitter Automation rozwija otwartą infrastrukturę, która ma przekształcać jeden pomysł w materiał edukacyjny, który można zweryfikować, poprawić i wykorzystać ponownie. Docelowy proces obejmuje research, scenariusz, grafikę, narrację, napisy, montaż, kontrolę jakości i archiwizację. Człowiek ocenia materiał i podejmuje ostateczną decyzję o publikacji. Nazwa nawiązuje do pierwotnego przeznaczenia projektu związanego z Twitterem. Architektura jest projektowana z myślą o materiałach używanych na różnych platformach.
 
-Na `main` działają cztery niezależnie uruchamiane moduły MVP do researchu, grafiki, audio i montażu wideo. Można uruchomić lokalną demonstrację researchu lub zmontować krótki film z danych syntetycznych. Zobacz [Stan implementacji](#stan-implementacji) i [Uruchomienie lokalne](#uruchomienie-lokalne).
+Ta wersja zawiera pięć niezależnie uruchamianych modułów MVP do researchu, scenariusza, grafiki, audio i montażu wideo. Można uruchomić dwujęzyczną demonstrację scenariusza lub zmontować krótki film z danych syntetycznych. Zobacz [Stan implementacji](#stan-implementacji) i [Uruchomienie lokalne](#uruchomienie-lokalne).
 
 ## Motywacja
 
@@ -58,17 +58,18 @@ Tabela opisuje typowe sposoby pracy. Możliwości zależą od produktu, konfigur
 
 ## Architektura systemu
 
-Silniki i etap przeglądu oznaczone jako MVP i obrysowane linią ciągłą odpowiadają funkcjom dostępnym na `main`. Przerywany obrys oznacza etapy planowane. Strzałki pokazują docelowe połączenia. Na `main` operator uruchamia silniki oddzielnie i przekazuje między nimi artefakty. Rozwijane CI dotyczy zmian w repozytorium i pozostaje poza procesem produkcji.
+Silniki i etapy przeglądu obrysowane linią ciągłą odpowiadają wdrożonym funkcjom. Przerywany obrys oznacza etapy planowane. Strzałki pokazują docelowe połączenia. Operator uruchamia silniki oddzielnie. Pakiety scenariusza zatrzymują się na etapie oczekiwania na ręczny przegląd. Rozwijane CI dotyczy zmian w repozytorium i pozostaje poza procesem produkcji.
 
 ```mermaid
 flowchart TD
     Idea["Pomysł użytkownika"] --> Orchestrator["Orkiestrator (planowany)"]
     Orchestrator --> Research["Research Engine (MVP)"]
     Research --> ResearchReview["Akceptacja researchu przez człowieka (MVP)"]
-    ResearchReview --> Script["Script Production Engine (planowany)"]
-    Script --> Graphics["Graphic Production Engine (MVP)"]
-    Script --> Audio["Audio Production Engine (MVP)"]
-    Script --> Subtitles["Subtitle Engine (planowany)"]
+    ResearchReview --> Script["Script Production Engine (MVP)"]
+    Script --> ScriptReview["Oczekiwanie na przegląd scenariusza"]
+    ScriptReview -.-> Graphics["Graphic Production Engine (MVP)"]
+    ScriptReview -.-> Audio["Audio Production Engine (MVP)"]
+    ScriptReview -.-> Subtitles["Subtitle Engine (planowany)"]
     Audio --> Subtitles
     Graphics --> Media["Media Production Engine (MVP)"]
     Audio --> Media
@@ -81,8 +82,8 @@ flowchart TD
     classDef mvp stroke-width:2px
     classDef planned stroke-dasharray:5 4
     classDef inProgress stroke-width:3px,stroke-dasharray:2 2
-    class Research,ResearchReview,Graphics,Audio,Media mvp
-    class Orchestrator,Script,Subtitles,QA,Final,Archive planned
+    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Media mvp
+    class Orchestrator,Subtitles,QA,Final,Archive planned
     class CI inProgress
 ```
 
@@ -97,7 +98,7 @@ Media Production Engine MVP tworzy pakiet do ręcznego przeglądu. Wspólny etap
 | Audio Production Engine | Zaimplementowane MVP | Narracja scen z lokalnym Piper lub opcjonalnym adapterem ElevenLabs, głosy i reguły wymowy dla poszczególnych języków, walidacja WAV oraz indeks do montażu. [Audio](docs/AUDIO_PRODUCTION_ENGINE.md) |
 | Media Production Engine i przekazanie do przeglądu | Zaimplementowane MVP | Montaż PNG i WAV według manifestu, techniczne kontrole MP4, raport i rekord oczekujący na ręczny przegląd. [Wideo](docs/MEDIA_PRODUCTION_ENGINE.md) |
 | GitHub Actions CI i kontrole bezpieczeństwa | W trakcie wdrażania | Implementacja i hardening na gałęzi PR są zakończone. Niezależny Code Review odbył się w osobnej sesji Codexa poza systemem recenzji pull requestów GitHuba. Integracja z `main` czeka na scalenie. [PR #1](https://github.com/matstanprojekty/Twitter_Automation_Public/pull/1) |
-| Script Production Engine | Planowane | Tworzenie scenariuszy i specyfikacji scen na podstawie zatwierdzonego researchu. |
+| Script Production Engine | Wdrożone MVP | Walidacja ręcznie napisanych scen względem zatwierdzonego researchu i zapis lokalnego pakietu oczekującego na przegląd. [Silnik scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md) |
 | Subtitle Engine | Planowane | Przygotowanie i walidacja napisów z kodami czasowymi dla każdego języka. |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
 | Quality Assurance Engine i końcowa akceptacja | Planowane | Zebranie kontroli technicznych i ustaleń redakcyjnych oraz zapis akceptacji gotowego materiału. |
@@ -110,7 +111,7 @@ Przy HEAD PR #1 `ca45cd9` ostatni przebieg Actions dla tego commita zaliczył cz
 ### NAS vs. SAN po polsku i angielsku
 
 1. **Research.** Zacznij od briefu, np. „Wyjaśnij początkującym studentom kierunków sieciowych różnicę między dostępem do plików przez NAS a dostępem blokowym przez SAN”. Przygotuj lokalne teksty źródłowe, proponowane twierdzenia i fragmenty dowodowe. Uruchom Research Engine, sprawdź dowody i zapisz decyzje o dopuszczeniu twierdzeń.
-2. **Scenariusz.** Na podstawie tych samych zatwierdzonych twierdzeń napisz polski scenariusz i jego angielską adaptację. Użyj tych samych identyfikatorów scen dla diagramu NAS, diagramu SAN i planszy porównawczej. Obecnie ten etap wykonuje się ręcznie. Generowanie scenariuszy i przekazanie do nich zatwierdzonego researchu są w planach.
+2. **Scenariusz.** Powiąż polski i angielski szkic z tym samym zatwierdzonym researchem demonstracyjnym. Obie wersje mają sześć scen o wspólnych identyfikatorach. Oceń narrację i instrukcje wizualne ręcznie. [Demonstracja scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md#demonstracja-nas-vs-san)
 3. **Grafika i narracja.** Wyrenderuj plansze z polskiego i angielskiego manifestu. Uruchom każdy manifest audio z pasującym tekstem i głosem. Sprawdź wymowę terminów takich jak NAS, SAN i iSCSI w obu językach. Repozytorium zawiera przykłady grafiki i audio w obu wersjach. Angielską demonstrację z Piper zaakceptowano po ręcznym przeglądzie. Wymowa angielskich terminów w polskiej narracji wymaga dalszej pracy. [Audyt wymowy](docs/AUDIO_PRONUNCIATION_AUDIT.md)
 4. **Montaż i przegląd.** Zmontuj każdy MP4 z indeksów grafiki i audio w tym samym języku i przeczytaj raport techniczny. Oceń wyjaśnienia, wymowę, czytelność plansz i tempo w obu wersjach. Napisy z kodami czasowymi, wspólne QA i integracja archiwum są w planach. Po końcowej akceptacji właściciel może opublikować materiał ręcznie.
 
@@ -137,7 +138,7 @@ Wspólne manifesty, motywy i stałe identyfikatory scen ułatwiają zachowanie s
 
 ### Wymagania lokalne
 
-- Python 3.13 lub 3.14. Silniki researchu i wideo korzystają z biblioteki standardowej.
+- Python 3.13 lub 3.14. Silniki researchu, scenariusza i wideo korzystają z biblioteki standardowej.
 - Pillow 13.0.0 do uruchomienia Graphic Production Engine i jego testów. Zobacz [stan CI](#stan-implementacji) w sprawie zgłoszonej podatności.
 - Git.
 - FFmpeg i FFprobe w `PATH`. Użyj kompilacji FFmpeg z enkoderami
@@ -177,6 +178,17 @@ przez `python -m src.research.approval` (Human-in-the-loop Approval).
 Każde twierdzenie zaczyna bez decyzji o dopuszczeniu. Cytaty, deklarowany
 werdykt i kolejka przeglądu pozostają dostępne dla operatora.
 [Kontrakt pakietu i zapis decyzji](docs/RESEARCH_ENGINE.md#research-approval-v1)
+
+### Uruchamianie Script Production Engine
+
+Zapisz Script Manifest v1 w `workspace/input/` z identyfikatorem przebiegu researchu, sumą kontrolną pakietu badawczego i ręcznie przygotowanymi scenami.
+
+```powershell
+python -m src.script.engine produce my-script.json
+python -m src.script.engine validate SCRIPT_RUN_ID
+```
+
+Indeks trafia do `workspace/output/script/`. Walidacja ponownie sprawdza pakiet badawczy i decyzje wykorzystane w scenariuszu. Scenariusz oczekuje na ręczny przegląd. [Kontrakt i dwujęzyczna demonstracja](docs/SCRIPT_PRODUCTION_ENGINE.md)
 
 ### Uruchamianie Media Production Engine
 
