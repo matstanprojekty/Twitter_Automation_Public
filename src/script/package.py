@@ -7,7 +7,7 @@ from pathlib import Path
 from ..research.package import read_object, require_match, run_identity, validate_package as validate_research
 from ..research.providers import local_workspace
 from ..research.validation import ResearchError
-from .manifest import VERSION, validate_manifest
+from .manifest import VERSION, estimated_narration_total, validate_manifest
 
 INDEX = "script-index.json"
 PACKAGE = "script-package.json"
@@ -99,7 +99,7 @@ def build_documents(workspace: Path, identity: dict, manifest: dict) -> dict:
         "scene_count": len(manifest["scenes"]),
         "claim_count": len(claims),
         "source_count": len(sources),
-        "estimated_total_narration_seconds": sum(scene["estimated_narration_seconds"] for scene in manifest["scenes"]),
+        "estimated_total_narration_seconds": estimated_narration_total(manifest["scenes"]),
     }
     review = {
         **identity,
@@ -127,22 +127,29 @@ def build_index(identity: dict, manifest: dict, hashes: dict) -> dict:
     }
 
 
+def validate_directory(workspace: Path, directory: Path, identity: dict, *, planned: dict | None = None) -> dict:
+    """Check a complete on-disk package, optionally against the producer's original plan."""
+    directory = local_workspace(directory)
+    index, _ = read_object(directory, INDEX, INDEX)
+    documents = {}
+    hashes = {}
+    for name in FILES:
+        documents[name], hashes[name] = read_object(directory, name, name, MAX_ARTIFACT_BYTES)
+    manifest = validate_manifest(documents[PACKAGE].get("manifest"))
+    require_match(index, build_index(identity, manifest, hashes), INDEX)
+    expected = build_documents(workspace, identity, manifest)
+    for name in FILES:
+        require_match(documents[name], expected[name], name)
+        if planned is not None:
+            require_match(documents[name], planned[name], name)
+    return documents[PACKAGE]
+
+
 def validate_package(workspace: Path, run_id: str) -> dict:
     """Return a checked package snapshot for manual review."""
     identity = script_identity(run_id)
     try:
         workspace = local_workspace(workspace)
-        base = f"output/script/{run_id}"
-        index, _ = read_object(workspace, f"{base}/{INDEX}", INDEX)
-        documents = {}
-        hashes = {}
-        for name in FILES:
-            documents[name], hashes[name] = read_object(workspace, f"{base}/{name}", name, MAX_ARTIFACT_BYTES)
-        manifest = validate_manifest(documents[PACKAGE].get("manifest"))
-        require_match(index, build_index(identity, manifest, hashes), INDEX)
-        expected = build_documents(workspace, identity, manifest)
-        for name in FILES:
-            require_match(documents[name], expected[name], name)
-        return documents[PACKAGE]
+        return validate_directory(workspace, workspace / "output" / "script" / run_id, identity)
     except OSError:
         raise ResearchError("script_package: nie można bezpiecznie odczytać artefaktów") from None

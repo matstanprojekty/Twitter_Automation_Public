@@ -1,7 +1,9 @@
 import json
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -14,7 +16,7 @@ from src.research.package import validate_package as validate_research
 from src.research.validation import ResearchError
 from src.script import demo, engine
 from src.script.manifest import MAX_MANIFEST_BYTES, validate_manifest
-from src.script.package import HANDOFF_STATUS, INDEX, PACKAGE, REVIEW, REVIEW_STATUS, validate_package
+from src.script.package import HANDOFF_STATUS, INDEX, PACKAGE, REPORT, REVIEW, REVIEW_STATUS, validate_package
 
 
 def read_json(path: Path) -> dict:
@@ -130,6 +132,36 @@ class ScriptEngineTests(unittest.TestCase):
         self.assertEqual(read_json(index.parent / REVIEW)["status"], REVIEW_STATUS)
         self.assertEqual(read_json(index)["handoff_status"], HANDOFF_STATUS)
 
+    def test_demo_cli_reports_completed_polish_package_when_english_fails(self):
+        research_index = research_demo.run_demo(self.workspace)
+        research_id = research_index.parent.name
+        research = validate_research(self.workspace, research_id)
+        for claim in research.claims:
+            self.approve(research, claim["claim_id"])
+        real_produce = demo.produce
+
+        def fail_english(workspace, name):
+            if name.endswith("/nas-san-en.json"):
+                raise ResearchError("testowa awaria zapisu")
+            return real_produce(workspace, name)
+
+        stdout, stderr = StringIO(), StringIO()
+        with patch.object(demo, "produce", side_effect=fail_english) as produce:
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                result = demo.main([research_id, "--workspace", str(self.workspace)])
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            [Path(call.args[1]).name for call in produce.call_args_list],
+            ["nas-san-pl.json", "nas-san-en.json"],
+        )
+        self.assertEqual(stderr.getvalue().strip(), "demo (en-US): testowa awaria zapisu")
+        paths = stdout.getvalue().splitlines()
+        self.assertEqual(len(paths), 1)
+        index = Path(paths[0])
+        self.assertEqual(index, self.output / index.parent.name / INDEX)
+        self.assertEqual(list(self.output.iterdir()), [index.parent])
+        self.assertEqual(self.validate(index)["manifest"]["language"], "pl-PL")
+
     def test_absent_and_rejected_approval(self):
         research = self.research()
         for status in ("pending", "rejected"):
@@ -229,6 +261,30 @@ class ScriptEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ResearchError, "claim_ids"):
             validate_manifest(manifest)
 
+    def test_estimated_material_duration_covers_all_narration(self):
+        research = self.research()
+        self.approve(research)
+        manifest = self.manifest(research)
+        first = manifest["scenes"][0]
+        second = {**first, "id": "closing", "order": 2, "estimated_narration_seconds": 4}
+        manifest["scenes"].append(second)
+
+        for estimated_duration in (10, 9):
+            with self.subTest(estimated_duration=estimated_duration):
+                manifest["estimated_duration_seconds"] = estimated_duration
+                index = self.produce(manifest)
+                self.assertEqual(self.validate(index)["manifest"]["estimated_duration_seconds"], estimated_duration)
+                self.assertEqual(read_json(index.parent / REPORT)["estimated_total_narration_seconds"], 9)
+
+        manifest["estimated_duration_seconds"] = 8
+        with self.assertRaisesRegex(ResearchError, "estimated_duration_seconds"):
+            self.produce(manifest)
+        manifest["estimated_duration_seconds"] = 1
+        manifest["scenes"] = [{**first, "estimated_narration_seconds": 3600}]
+        with self.assertRaisesRegex(ResearchError, "estimated_duration_seconds"):
+            self.produce(manifest)
+        self.assertEqual(len(list(self.output.iterdir())), 2)
+
     def test_unsafe_paths_large_deep_and_duplicate_json(self):
         for name in ("../script.json", "C:/script.json", "CON.json", "folder\\script.json"):
             with self.subTest(name=name), self.assertRaisesRegex(ResearchError, "ścieżka"):
@@ -282,6 +338,42 @@ class ScriptEngineTests(unittest.TestCase):
                 self.produce(manifest)
         self.assertEqual(list(self.output.iterdir()), [index.parent])
         self.assertEqual(index.read_bytes(), original)
+        self.validate(index)
+
+    def test_corrupted_staged_artifacts_are_rejected_before_publication(self):
+        research = self.research()
+        self.approve(research)
+        manifest = self.manifest(research)
+        index = self.produce(manifest)
+        original = {path.name: path.read_bytes() for path in index.parent.iterdir()}
+        real_write = engine.write_json
+
+        for artifact in (REPORT, PACKAGE, REVIEW, INDEX):
+            def write_changed_artifact(path, content):
+                if path.name == artifact:
+                    content = deepcopy(content)
+                    if artifact == PACKAGE:
+                        content["manifest"]["title"] = "Valid title absent from the source manifest"
+                    else:
+                        content["unexpected"] = True
+                real_write(path, content)
+
+            with self.subTest(artifact=artifact), patch.object(engine, "write_json", side_effect=write_changed_artifact):
+                with self.assertRaisesRegex(ResearchError, artifact.replace(".", r"\.")):
+                    self.produce(manifest)
+                self.assertEqual(list(self.output.iterdir()), [index.parent])
+
+        def write_and_change_report_hash(path, content):
+            real_write(path, content)
+            if path.name == INDEX:
+                report = path.with_name(REPORT)
+                report.write_bytes(report.read_bytes() + b" ")
+
+        with patch.object(engine, "write_json", side_effect=write_and_change_report_hash):
+            with self.assertRaisesRegex(ResearchError, INDEX):
+                self.produce(manifest)
+        self.assertEqual(list(self.output.iterdir()), [index.parent])
+        self.assertEqual({path.name: path.read_bytes() for path in index.parent.iterdir()}, original)
         self.validate(index)
 
     def test_collision_preserves_prior_package(self):

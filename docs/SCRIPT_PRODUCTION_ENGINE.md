@@ -48,10 +48,12 @@ i `language`. Dodatkowe pole `subtitle_notes` jest opcjonalne.
 mają do 64 znaków ASCII, zaczynają się literą lub cyfrą, a dalej dopuszczają
 litery, cyfry, `-` i `_`. Unikalność ID i referencji jest sprawdzana bez
 uwzględniania wielkości liter. Referencje muszą dokładnie odpowiadać ID
-Research Engine. Język sceny jest zgodny z językiem manifestu, a czas
-narracji to liczba całkowita od 1 do 3600 sekund. Szacunek czasu materiału
-może obejmować m.in. przerwy i przejścia, a raport oddzielnie sumuje szacunki
-czasu narracji.
+Research Engine. Język sceny jest zgodny z językiem manifestu, a szacowany
+czas narracji to liczba całkowita od 1 do 3600 sekund. Suma szacunków dla
+wszystkich scen musi być mniejsza od szacowanego czasu materiału lub mu
+równa. Zapas można przeznaczyć na pauzy, przejścia i elementy wizualne.
+Raport podaje sumę szacunków. Rzeczywista długość narracji wynika z
+wygenerowanego audio. Synchronizacja audio i napisów pozostaje poza MVP.
 
 - `factual` wymaga 1–32 powiązanych twierdzeń.
 - `organizational` służy do zapowiedzi i przejść. Wymaga pustej listy
@@ -78,9 +80,10 @@ i źródeł. Pakiet zapisuje sumę każdej wykorzystanej decyzji jako SHA-256
 serializacji JSON z posortowanymi kluczami, ucieczkami ASCII i bez odstępów
 strukturalnych. Walidacja wykrywa zmianę treści użytej decyzji, także przy
 zachowaniu wartości `approved`. Usunięcie decyzji, cofnięcie akceptacji lub
-niespójność Research Package również powodują błąd. Sprawdzenie obejmuje
-stan lokalny w chwili odczytu. Kolejny odbiorca powinien ponownie uruchomić
-walidację.
+niespójność Research Package również powodują błąd. Sprawdzenie potwierdza
+stan lokalny w chwili odczytu. Decyzje mogą zmienić się po zakończeniu
+walidacji. Każdy przyszły odbiorca musi ponownie zwalidować pakiet przed
+użyciem.
 
 ## Script Package v1
 
@@ -97,8 +100,14 @@ Pliki są zapisywane pod `workspace/output/script/<run_id>/`. Każdy zawiera
 Walidator używa stałych nazw plików, sprawdza sumy i porównuje zawartość
 z kontraktem oraz bieżącym stanem researchu. Limit pojedynczego artefaktu
 pakietu wynosi 2 MiB, a indeksu 1 MiB. Nowy przebieg zajmuje osobny katalog.
-Po zapisaniu kompletu i ponownej kontroli researchu silnik atomowo zmienia
-nazwę katalogu tymczasowego na docelową w obrębie tego samego systemu plików.
+Przed udostępnieniem silnik ponownie odczytuje wszystkie cztery zapisane
+pliki z katalogu tymczasowego. Ten sam walidator sprawdza pakiet, raport,
+rekord przeglądu, indeks, sumy SHA-256 i aktualne decyzje badawcze przy
+zapisie i przy późniejszym odczycie. Podczas zapisu silnik dodatkowo
+porównuje odczytane dokumenty z pierwotnie przygotowaną zawartością.
+Po pomyślnej kontroli atomowo zmienia nazwę katalogu na docelową w obrębie
+tego samego systemu plików. Niespójność zatrzymuje przebieg przed udostępnieniem
+pakietu. Wcześniejsze wyniki pozostają dostępne.
 Przerwanie procesu może pozostawić katalog `.staging-*` poza ścieżką
 odczytu gotowych pakietów. Atomowość dotyczy widoczności katalogu. Zapis
 korzysta ze standardowych gwarancji systemu plików i nie wymusza zapisu
@@ -123,7 +132,12 @@ python -m src.script.demo RESEARCH_RUN_ID
 
 Polecenie wypełnia referencje badawcze w kopiach szablonów
 `templates/script/nas-san-pl.json` i `nas-san-en.json`. Tworzy osobny
-pakiet dla `pl-PL` i `en-US`. Oba mają ten sam porządek scen.
+pakiet dla `pl-PL` i `en-US`. Przy powodzeniu wypisuje obie ścieżki
+indeksów na stdout. Jeśli tworzenie wersji angielskiej zakończy się błędem
+po utworzeniu polskiej, zachowuje polski pakiet i wypisuje jego ścieżkę na
+stdout. Komunikat na stderr wskazuje nieudany język `en-US`, a polecenie
+kończy się kodem 1 bez automatycznego ponowienia. Obie wersje mają ten sam
+porządek scen.
 
 | ID sceny | Temat | Twierdzenia |
 | --- | --- | --- |
@@ -168,13 +182,20 @@ od instrukcji. Walidację referencji i ręczny przegląd należy zachować.
   `ROADMAP.md` oraz `SECURITY.md`.
 - Sprawdzono demonstrację z CLI. Oba pakiety mają sześć wspólnych ID scen,
   sześć powiązanych twierdzeń, dwa źródła i status `pending_manual_review`.
-- Python 3.14.0 na Windows. Przeszło 15 testów modułu. Pełna regresja poza
-  sandboxem obejmowała 154 testy, z których 153 przeszły, a test dowiązania
-  symbolicznego został pominięty z powodu uprawnień Windows. Regresja
-  w sandboxie wykazała ograniczenia przy tworzeniu tymczasowych dowiązań
-  NTFS. Nie uruchamiano opcjonalnych testów z rzeczywistymi głosami Piper.
-- `git diff --check` i analogiczna kontrola nowych plików nie wykazały
-  problemów z białymi znakami.
+  Sumy SHA-256 plików obu pakietów są zgodne z indeksami, a 73 sekundy
+  szacowanej narracji mieszczą się w 80 sekundach szacowanego czasu materiału.
+- Regresje 025B obejmują zmianę każdego z czterech plików przed udostępnieniem
+  pakietu, zmianę sumy po zapisaniu indeksu i zachowanie wcześniejszych
+  przebiegów. Sprawdzają też oba dopuszczalne przypadki szacunków czasu,
+  przekroczenie czasu materiału oraz raportowanie awarii EN z zachowaniem
+  wyniku PL.
+- Python 3.14.0 na Windows. Przeszło 18 testów modułu. Pełna regresja poza
+  sandboxem po poprawkach obejmowała 157 testów, z których 156 przeszło.
+  Test dowiązania symbolicznego został pominięty z powodu uprawnień Windows.
+  Nie uruchamiano opcjonalnych testów z rzeczywistymi głosami Piper.
+- Kontrola składni dla Pythona 3.13 i `git diff --check` przeszły. Gitleaks
+  był niedostępny. Lokalna kontrola wzorców sekretów i prywatnych ścieżek
+  nie wykazała trafień.
 
 ## English quick reference
 
@@ -185,4 +206,7 @@ engine checks existing Research Approval v1 decisions and saves a Script
 Package v1 and its index. Run `validate` with the script run ID before
 reusing the package. Every script remains pending editorial review and
 blocked for production handoff. The NAS vs. SAN example uses the same
-demonstration research and six scene IDs for Polish and US English.
+demonstration research and six scene IDs for Polish and US English. If the
+English run fails after the Polish run succeeds, the demo prints the Polish
+index path, reports the failed language on stderr, and exits with code 1.
+The estimated material duration must cover the sum of the narration estimates.

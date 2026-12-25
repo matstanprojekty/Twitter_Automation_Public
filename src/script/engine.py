@@ -6,13 +6,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from ..research.package import read_object, require_match
+from ..research.package import read_object
 from ..research.providers import ensure_directory, local_workspace
 from ..research.report import write_json
 from ..research.validation import ResearchError
 from .manifest import load_manifest
 from .package import (
-    INDEX, MAX_ARTIFACT_BYTES, build_documents, build_index, script_identity, validate_package,
+    INDEX, MAX_ARTIFACT_BYTES, build_documents, build_index, script_identity, validate_directory, validate_package,
 )
 
 
@@ -34,7 +34,7 @@ def produce(workspace: Path, manifest_name: str) -> Path:
                 write_json(draft / name, document)
                 _, hashes[name] = read_object(draft, name, name, MAX_ARTIFACT_BYTES)
             write_json(draft / INDEX, build_index(identity, manifest, hashes))
-            require_match(documents, build_documents(workspace, identity, manifest), "research")
+            validate_directory(workspace, draft, identity, planned=documents)
             try:
                 destination.lstat()
             except FileNotFoundError:

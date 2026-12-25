@@ -22,6 +22,10 @@ def duration(value: object, field: str) -> None:
         raise ResearchError(f"{field}: wymagany czas od 1 do 3600 sekund")
 
 
+def estimated_narration_total(scenes: list[dict]) -> int:
+    return sum(scene["estimated_narration_seconds"] for scene in scenes)
+
+
 def validate_manifest(value: object) -> dict:
     manifest = record(value, "script_manifest", (
         "schema_version purpose research title audience educational_goals difficulty language "
@@ -48,6 +52,8 @@ def validate_manifest(value: object) -> dict:
     unique((scene["id"] for scene in scenes), "scenes.id")
     if not any(scene["kind"] == "factual" for scene in scenes):
         raise ResearchError("scenes: wymagana co najmniej jedna scena faktograficzna")
+    if estimated_narration_total(scenes) > manifest["estimated_duration_seconds"]:
+        raise ResearchError("estimated_duration_seconds: suma szacowanych czasów narracji przekracza czas materiału")
     return manifest
 
 
