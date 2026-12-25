@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "purpose": "demonstration",
+  "research": {
+    "run_id": "<research-run-id>",
+    "bundle_sha256": "<research-index-sha256>"
+  },
+  "title": "NAS vs. SAN",
+  "audience": "Learners new to IT infrastructure",
+  "educational_goals": [
+    "Distinguish file access from block access.",
+    "Identify typical uses of NAS and SAN."
+  ],
+  "difficulty": "beginner",
+  "language": "en-US",
+  "target_format": "educational_video",
+  "estimated_duration_seconds": 80,
+  "style_requirements": [
+    "Use plain language and consistent technical terms."
+  ],
+  "scenes": [
+    {
+      "id": "intro",
+      "order": 1,
+      "title": "Introduction",
+      "kind": "organizational",
+      "narration": "In this lesson, we'll compare NAS and SAN. We'll start with how each provides access to storage, then look at common uses.",
+      "claim_ids": [],
+      "visual_instructions": [
+        "Show the title and preview the lesson structure."
+      ],
+      "estimated_narration_seconds": 8,
+      "language": "en-US"
+    },
+    {
+      "id": "nas",
+      "order": 2,
+      "title": "How NAS works",
+      "kind": "factual",
+      "narration": "NAS shares files with clients over a network. The file system is on the NAS device. SMB and NFS are common protocols for this kind of access.",
+      "claim_ids": [
+        "access-model",
+        "file-protocols"
+      ],
+      "visual_instructions": [
+        "Show a client connected to a NAS device. Label the connection SMB or NFS and place the file system inside the NAS."
+      ],
+      "estimated_narration_seconds": 13,
+      "language": "en-US"
+    },
+    {
+      "id": "san",
+      "order": 3,
+      "title": "How SAN works",
+      "kind": "factual",
+      "narration": "A SAN gives hosts access to block devices. Fibre Channel and iSCSI are examples of block transport technologies. iSCSI carries SCSI commands over TCP/IP. A LUN identifies a logical unit in the SCSI model.",
+      "claim_ids": [
+        "access-model",
+        "block-transports",
+        "lun"
+      ],
+      "visual_instructions": [
+        "Show a host, a SAN and block storage. Label the logical unit with its LUN."
+      ],
+      "estimated_narration_seconds": 18,
+      "language": "en-US",
+      "subtitle_notes": "Keep Fibre Channel, iSCSI, TCP/IP and LUN in their standard written forms."
+    },
+    {
+      "id": "differences",
+      "order": 4,
+      "title": "Main differences",
+      "kind": "factual",
+      "narration": "With NAS, the client accesses files shared by the device. With SAN, the host accesses a block device and can use it for a file system.",
+      "claim_ids": [
+        "access-model"
+      ],
+      "visual_instructions": [
+        "Place file access and block device access side by side."
+      ],
+      "estimated_narration_seconds": 12,
+      "language": "en-US"
+    },
+    {
+      "id": "use-cases",
+      "order": 5,
+      "title": "Common uses",
+      "kind": "factual",
+      "narration": "Shared team folders and backup repositories are examples of NAS use. A SAN can provide storage for virtualization servers and databases.",
+      "claim_ids": [
+        "nas-uses",
+        "san-uses"
+      ],
+      "visual_instructions": [
+        "Place the examples under the NAS and SAN headings."
+      ],
+      "estimated_narration_seconds": 13,
+      "language": "en-US"
+    },
+    {
+      "id": "summary",
+      "order": 6,
+      "title": "Summary",
+      "kind": "factual",
+      "narration": "Remember the basic difference. NAS shares files, and a SAN gives hosts access to block storage.",
+      "claim_ids": [
+        "access-model"
+      ],
+      "visual_instructions": [
+        "Show two short labels, files for NAS and blocks for SAN."
+      ],
+      "estimated_narration_seconds": 9,
+      "language": "en-US"
+    }
+  ]
+}

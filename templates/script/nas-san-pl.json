@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "purpose": "demonstration",
+  "research": {
+    "run_id": "<research-run-id>",
+    "bundle_sha256": "<research-index-sha256>"
+  },
+  "title": "NAS vs. SAN",
+  "audience": "Osoby uczące się podstaw infrastruktury IT",
+  "educational_goals": [
+    "Rozróżnić dostęp plikowy i blokowy.",
+    "Wskazać typowe zastosowania NAS i SAN."
+  ],
+  "difficulty": "beginner",
+  "language": "pl-PL",
+  "target_format": "educational_video",
+  "estimated_duration_seconds": 80,
+  "style_requirements": [
+    "Użyj prostego języka i spójnych terminów technicznych."
+  ],
+  "scenes": [
+    {
+      "id": "intro",
+      "order": 1,
+      "title": "Wprowadzenie",
+      "kind": "organizational",
+      "narration": "W tej lekcji porównamy NAS i SAN. Zaczniemy od sposobu dostępu, a potem przyjrzymy się zastosowaniom.",
+      "claim_ids": [],
+      "visual_instructions": [
+        "Pokaż tytuł i zapowiedz kolejność tematów."
+      ],
+      "estimated_narration_seconds": 8,
+      "language": "pl-PL"
+    },
+    {
+      "id": "nas",
+      "order": 2,
+      "title": "Jak działa NAS",
+      "kind": "factual",
+      "narration": "NAS udostępnia klientom pliki przez sieć. System plików znajduje się po stronie urządzenia NAS. Typowe protokoły takiego dostępu to SMB i NFS.",
+      "claim_ids": [
+        "access-model",
+        "file-protocols"
+      ],
+      "visual_instructions": [
+        "Pokaż klienta połączonego z urządzeniem NAS. Podpisz połączenie SMB lub NFS, a system plików umieść po stronie NAS."
+      ],
+      "estimated_narration_seconds": 13,
+      "language": "pl-PL"
+    },
+    {
+      "id": "san",
+      "order": 3,
+      "title": "Jak działa SAN",
+      "kind": "factual",
+      "narration": "SAN daje hostom dostęp do urządzeń blokowych. Przykładowe technologie transportu to Fibre Channel i iSCSI. iSCSI przenosi polecenia SCSI przez TCP/IP. LUN identyfikuje jednostkę logiczną w modelu SCSI.",
+      "claim_ids": [
+        "access-model",
+        "block-transports",
+        "lun"
+      ],
+      "visual_instructions": [
+        "Pokaż host, sieć SAN i pamięć blokową. Podpisz jednostkę logiczną oznaczeniem LUN."
+      ],
+      "estimated_narration_seconds": 18,
+      "language": "pl-PL",
+      "subtitle_notes": "Zachowaj standardowy zapis Fibre Channel, iSCSI, TCP/IP i LUN."
+    },
+    {
+      "id": "differences",
+      "order": 4,
+      "title": "Najważniejsze różnice",
+      "kind": "factual",
+      "narration": "W NAS klient uzyskuje dostęp do plików udostępnianych przez urządzenie. W SAN host uzyskuje dostęp do urządzenia blokowego i może na nim użyć systemu plików.",
+      "claim_ids": [
+        "access-model"
+      ],
+      "visual_instructions": [
+        "Zestaw obok siebie dostęp do plików i dostęp do urządzenia blokowego."
+      ],
+      "estimated_narration_seconds": 12,
+      "language": "pl-PL"
+    },
+    {
+      "id": "use-cases",
+      "order": 5,
+      "title": "Typowe zastosowania",
+      "kind": "factual",
+      "narration": "Współdzielone katalogi zespołu i repozytoria kopii zapasowych to przykłady użycia NAS. SAN może zapewniać pamięć masową serwerom wirtualizacji i bazom danych.",
+      "claim_ids": [
+        "nas-uses",
+        "san-uses"
+      ],
+      "visual_instructions": [
+        "Przypisz przykłady do dwóch kolumn oznaczonych NAS i SAN."
+      ],
+      "estimated_narration_seconds": 13,
+      "language": "pl-PL"
+    },
+    {
+      "id": "summary",
+      "order": 6,
+      "title": "Podsumowanie",
+      "kind": "factual",
+      "narration": "Zapamiętaj podstawową różnicę. NAS udostępnia pliki, a SAN daje hostom dostęp do pamięci blokowej.",
+      "claim_ids": [
+        "access-model"
+      ],
+      "visual_instructions": [
+        "Pokaż dwie krótkie etykiety, pliki dla NAS i bloki dla SAN."
+      ],
+      "estimated_narration_seconds": 9,
+      "language": "pl-PL"
+    }
+  ]
+}

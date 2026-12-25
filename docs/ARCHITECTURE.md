@@ -16,8 +16,12 @@ je technicznie i przygotowuje indeks ścieżek do montażu.
 
 Research Engine przyjmuje brief, lokalne źródła oraz twierdzenia powiązane
 z pytaniami badawczymi. Obsługuje przebieg offline i przygotowuje
-wersjonowany pakiet dla przyszłego Script Production Engine.
+wersjonowany pakiet dla Script Production Engine.
 [Kontrakt manifestu i pakietu](RESEARCH_ENGINE.md)
+
+Script Production Engine przyjmuje ręcznie opracowane sceny i wiąże je
+z aktualnie zatwierdzonymi twierdzeniami. Zapisuje wersjonowany pakiet
+oczekujący na ręczny przegląd. [Kontrakt scenariusza](SCRIPT_PRODUCTION_ENGINE.md)
 
 ## Komponenty i odpowiedzialności
 
@@ -64,7 +68,7 @@ i rekord przeglądu w `workspace/review/<run_id>/`. Indeks
 `workspace/input/research/<run_id>/research-index.json` pojawia się po obu
 zapisach. Przepływ prowadzi od Research Manifest v1 przez Research Engine
 i Research Package v2 do walidacji integralności, jawnej akceptacji operatora
-i przyszłego Script Production Engine.
+i Script Production Engine.
 
 Walidator sprawdza sumy niezmiennych artefaktów, identyfikatory przebiegu,
 referencje i kopie źródeł. Osobny rekord Research Approval v1 wiąże decyzję
@@ -78,6 +82,18 @@ Interfejs `SourceProvider` służy do odczytu materiału. Analiza LLM powinna
 korzystać z osobnego interfejsu do proponowania twierdzeń i cytatów.
 Walidator pozostaje wspólny dla danych użytkownika oraz przyszłych propozycji
 modelu, a udokumentowane oceny są nadal dostarczane przez człowieka.
+
+### Scenariusz i przyszłe przekazanie do produkcji
+
+Script Manifest v1 wiąże brief i uporządkowane sceny z sumą indeksu
+badawczego. Script Production Engine korzysta z aktualnego walidatora
+researchu i zapisuje w Script Package v1 sumy użytych decyzji. Ponowna
+walidacja sprawdza aktualny stan researchu. Silnik zapisuje scenariusz,
+indeks, raport i rekord ręcznego przeglądu w jednym katalogu przebiegu
+`workspace/output/script/<run_id>/`, przenoszonym atomowo po zakończeniu
+zapisu. Identyfikatory, język i kolejność scen przygotowują dane dla
+przyszłych manifestów grafiki, audio i montażu. Pakiet zatrzymuje się
+ze statusem `blocked_pending_script_review`.
 
 ### Przekazanie plansz do montażu
 
@@ -162,11 +178,13 @@ zostaną doprecyzowane przed implementacją.
 | `config/` | jawna konfiguracja projektu bez sekretów |
 | `workflows/` | definicje etapów i przekazywania zadań |
 | `src/research/` | lokalne źródła, twierdzenia, dowody i pakiet researchu |
+| `src/script/` | walidacja scen, powiązanie z researchem i pakiet scenariusza |
 | `src/graphics/` | walidacja manifestu i renderowanie plansz PNG |
 | `src/audio/` | manifest narracji, dostawcy TTS, normalizacja, kontrola i raportowanie |
 | `src/video/` | logika wideo i narzędzi FFmpeg |
 | `src/validation/` | walidacja materiałów i wyników |
 | `templates/infographics/` | szablony infografik |
+| `templates/script/` | scenariusze demonstracyjne NAS vs. SAN |
 | `templates/videos/` | szablony filmów |
 | `templates/thumbnails/` | szablony miniaturek |
 | `prompts/` | wersjonowane prompty i instrukcje |

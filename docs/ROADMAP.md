@@ -20,11 +20,14 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 
 - Zweryfikować Research Engine MVP z właścicielem projektu.
   [Kontrakt i demonstracja NAS vs. SAN](RESEARCH_ENGINE.md)
-- Wdrożyć GitHub Actions CI przed rozpoczęciem Script Production Engine
-  i integracji modeli. Macierz Python 3.13 i 3.14 powinna uruchamiać testy
+- Wdrożyć GitHub Actions CI przed integracją modeli. Macierz Python 3.13
+  i 3.14 powinna uruchamiać testy
   offline, z mockami HTTP dla ElevenLabs i z wymaganymi lokalnymi zależnościami.
-- Podłączyć walidator Research Package v2 i Research Approval v1 do
-  przyszłego Script Production Engine, w tym warunki dopuszczenia twierdzeń.
+- Script Production Engine MVP korzysta z Research Package v2 i Research
+  Approval v1. Waliduje ręczne szkice i przygotowuje pakiet oczekujący na
+  ręczny przegląd. [Kontrakt i demonstracja PL/EN](SCRIPT_PRODUCTION_ENGINE.md)
+- Zaprojektować zapis akceptacji scenariusza i kontrolowane przekazanie do
+  grafiki, audio i montażu.
 - Rozbudować rejestr sprzeczności o strukturalne relacje między
   twierdzeniami i dowodami.
 - Przed współdzielonym zapisem przez niezaufane procesy przechodzić po
