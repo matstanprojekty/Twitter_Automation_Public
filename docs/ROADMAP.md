@@ -35,6 +35,10 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   i ich decyzje przed wdrożeniem wieloużytkownikowym.
 - Zaprojektować Quality Assurance Engine do wspólnej kontroli artefaktów
   i zebrania ustaleń do ręcznej akceptacji.
+- Objąć kontrolą integralności Quality Assurance Engine wszystkie
+  artefakty produkcyjne, w tym plansze PNG. Subtitle Package v1 sprawdza
+  ścieżki plansz przez Media, a sumy obejmują audio, wskazane pliki JSON
+  i artefakty napisów.
 
 ## Etap 4 — multimedia i przepływy
 

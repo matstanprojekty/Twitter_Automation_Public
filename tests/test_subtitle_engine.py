@@ -4,8 +4,10 @@ import wave
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
+from struct import pack
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zlib import compress, crc32
 
 import test_script_engine
 from src.audio.report import write_handoff
@@ -13,7 +15,7 @@ from src.research.validation import ResearchError
 from src.subtitles.demo import run_demo
 from src.subtitles.engine import produce
 from src.subtitles.manifest import DEFAULT_READABILITY
-from src.subtitles.package import validate_package
+from src.subtitles.package import validate_directory, validate_package
 from src.subtitles.timing import estimated_segments, sentence_end
 from src.video.manifest import FPS, HEIGHT, WIDTH, ProductionError, load_manifest as load_video
 
@@ -294,6 +296,128 @@ class SubtitleEngineTests(unittest.TestCase):
             with self.assertRaisesRegex(ResearchError, "video_manifest.scenes.*frames"):
                 self.produce(data)
         self.assertFalse(self.output.exists())
+
+    def test_same_size_wav_change_during_second_media_validation_aborts(self):
+        data = self.manifest()
+        self.save(self.video_manifest(data), "video.json")
+        path = self.input / "track.wav"
+        original = path.read_bytes()
+        changed = original[:-2] + b"\x01\x00"
+
+        with patch("src.subtitles.sources.load_video_manifest") as media:
+            def mutate_on_second_read(root, name):
+                result = load_video(root, name)
+                if media.call_count == 2:
+                    path.write_bytes(changed)
+                return result
+
+            media.side_effect = mutate_on_second_read
+            with self.assertRaisesRegex(ResearchError, "SHA-256 WAV"):
+                self.produce(data)
+            self.assertEqual(media.call_count, 2)
+
+        self.assertEqual(len(path.read_bytes()), len(original))
+        self.assertEqual(path.read_bytes()[:44], original[:44])
+        self.assertEqual(list(self.output.iterdir()), [])
+        path.write_bytes(original)
+        directory = self.produce(data)
+        self.assertEqual(validate_package(self.workspace, directory.name)["technical_status"], "passed")
+
+    def test_wav_change_after_staging_preserves_previous_run(self):
+        data = self.manifest()
+        self.save(data, "previous.json")
+        previous = produce(self.workspace, "previous.json").parent
+        previous_bytes = {path.name: path.read_bytes() for path in previous.iterdir()}
+
+        data["scenes"][0]["audio"] = self.wav("next.wav")
+        self.save(self.video_manifest(data), "video.json")
+        path = self.input / "next.wav"
+        original = path.read_bytes()
+
+        def mutate_after_staging(*args, **kwargs):
+            package = validate_directory(*args, **kwargs)
+            path.write_bytes(original[:-2] + b"\x01\x00")
+            return package
+
+        with patch("src.subtitles.engine.validate_directory", side_effect=mutate_after_staging) as validate:
+            with self.assertRaisesRegex(ResearchError, "SHA-256 WAV"):
+                self.produce(data)
+            validate.assert_called_once()
+        self.assertEqual(list(self.output.iterdir()), [previous])
+        self.assertEqual({path.name: path.read_bytes() for path in previous.iterdir()}, previous_bytes)
+        self.assertEqual(validate_package(self.workspace, previous.name)["technical_status"], "passed")
+
+    def extensible_wav(
+        self, data, *, cb_size=22, valid_bits=16, subtype=1, truncate=0, channels=1, alignment=None, partial_frame=False,
+    ):
+        alignment = channels * 2 if alignment is None else alignment
+        pcm_guid = pack("<I", subtype) + bytes.fromhex("00001000800000aa00389b71")
+        fmt = pack("<HHIIHHHHI", 0xFFFE, channels, 48_000, 48_000 * alignment, alignment, 16, cb_size,
+                   valid_bits, 4 if channels == 1 else 3) + pcm_guid
+        if truncate:
+            fmt = fmt[:-truncate]
+        samples = bytes(144_048 * channels * 2) + (b"\x00" if partial_frame else b"")
+        chunks = (
+            b"fmt " + pack("<I", len(fmt)) + fmt + bytes(len(fmt) % 2)
+            + b"data" + pack("<I", len(samples)) + samples
+        )
+        content = b"RIFF" + pack("<I", 4 + len(chunks)) + b"WAVE" + chunks
+        (self.input / "track.wav").write_bytes(content)
+        data["scenes"][0]["audio"]["sha256"] = sha256(content).hexdigest()
+
+    def test_valid_extensible_pcm_matches_media(self):
+        for channels, valid_bits in ((1, 16), (2, 12)):
+            with self.subTest(channels=channels, valid_bits=valid_bits):
+                data = self.manifest()
+                self.extensible_wav(data, channels=channels, valid_bits=valid_bits)
+                self.save(self.video_manifest(data), "video.json")
+                directory = self.produce(data)
+                report = self.read(directory, "technical-report.json")
+                self.assertEqual(report["timeline_status"], "matched_video_manifest")
+                self.assertEqual(report["total_frames"], load_video(self.input, "video.json").scenes[0].frames)
+                validate_package(self.workspace, directory.name)
+
+    def test_invalid_extensible_pcm_does_not_produce_package(self):
+        for options in (
+            {"cb_size": 0, "valid_bits": 17}, {"cb_size": 21}, {"cb_size": 23},
+            {"truncate": 1}, {"valid_bits": 0}, {"valid_bits": 17}, {"subtype": 3},
+            {"channels": 3}, {"channels": 2, "alignment": 2}, {"partial_frame": True},
+        ):
+            with self.subTest(options=options):
+                data = self.manifest()
+                self.extensible_wav(data, **options)
+                with self.assertRaisesRegex(ResearchError, "WAV PCM"):
+                    self.produce(data)
+                self.assertFalse(self.output.exists())
+        data = self.manifest()
+        self.extensible_wav(data, cb_size=0, valid_bits=17)
+        with patch("src.subtitles.sources.pcm_alignment", return_value=2):
+            legacy = self.produce(data)
+        with self.assertRaisesRegex(ResearchError, "WAV PCM"):
+            validate_package(self.workspace, legacy.name)
+
+    def test_replacing_valid_png_does_not_change_subtitle_integrity(self):
+        def png(pixel):
+            def chunk(kind, data):
+                body = kind + data
+                return pack(">I", len(data)) + body + pack(">I", crc32(body))
+
+            return (
+                b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">2I5B", 1, 1, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", compress(b"\x00" + pixel)) + chunk(b"IEND", b"")
+            )
+
+        data = self.manifest()
+        self.save(self.video_manifest(data), "video.json")
+        path = self.input / "slide.png"
+        original, replacement = png(b"\xff\x00\x00"), png(b"\x00\x00\xff")
+        self.assertNotEqual(sha256(original).digest(), sha256(replacement).digest())
+        path.write_bytes(original)
+        directory = self.produce(data)
+        original_package = validate_package(self.workspace, directory.name)
+        path.write_bytes(replacement)
+        self.assertEqual(validate_package(self.workspace, directory.name), original_package)
+        self.assertEqual(self.read(directory, "technical-report.json")["timeline_status"], "matched_video_manifest")
 
     def test_audio_handoff_locale_order_and_provenance(self):
         data = self.manifest()

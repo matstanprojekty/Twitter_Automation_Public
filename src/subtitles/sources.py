@@ -16,6 +16,9 @@ from .manifest import MAX_SCENES, MAX_SCENE_MS, integer, narration, provenance
 
 MAX_WAV_BYTES = 64 * 1024 * 1024
 TOTAL_WAV_BYTES = 512 * 1024 * 1024
+PCM_FORMAT = 0x0001
+EXTENSIBLE_FORMAT = 0xFFFE
+PCM_SUBFORMAT = bytes.fromhex("01000000 0000 1000 8000 00aa00389b71")
 
 
 def audio_locale(value: object) -> object:
@@ -147,6 +150,22 @@ def script_reference(workspace: Path, manifest: dict) -> dict | None:
     }
 
 
+def pcm_alignment(data: bytes, start: int, size: int) -> int:
+    format_tag, channels, rate, byte_rate, alignment, bits = unpack_from("<HHIIHH", data, start)
+    if bits not in (8, 16, 24, 32) or alignment != channels * (bits // 8) or byte_rate != rate * alignment:
+        raise wave.Error("Invalid PCM frame layout")
+    if format_tag == PCM_FORMAT:
+        return alignment
+    if format_tag != EXTENSIBLE_FORMAT or size < 40:
+        raise wave.Error("Unsupported PCM format or truncated extension")
+    extension_size, valid_bits = unpack_from("<HH", data, start + 16)
+    if extension_size < 22 or size != 18 + extension_size:
+        raise wave.Error("Invalid extensible PCM size")
+    if not 1 <= valid_bits <= bits or data[start + 24:start + 40] != PCM_SUBFORMAT:
+        raise wave.Error("Invalid extensible PCM bit depth or subtype")
+    return alignment
+
+
 def pcm_chunks(data: bytes) -> tuple[int, int]:
     if len(data) < 12 or int.from_bytes(data[4:8], "little") + 8 != len(data):
         raise wave.Error("RIFF size")
@@ -165,10 +184,7 @@ def pcm_chunks(data: bytes) -> tuple[int, int]:
         if kind == b"fmt ":
             if kind in sizes or size < 16:
                 raise wave.Error("Invalid PCM format chunk")
-            _, channels, rate, byte_rate, alignment, bits = unpack_from("<HHIIHH", data, start)
-            if bits not in (8, 16, 24, 32) or alignment != channels * (bits // 8) or byte_rate != rate * alignment:
-                raise wave.Error("Invalid PCM frame layout")
-            sizes[kind] = alignment
+            sizes[kind] = pcm_alignment(data, start, size)
         elif kind == b"data":
             if kind in sizes:
                 raise wave.Error("Duplicate PCM data chunk")
@@ -201,11 +217,11 @@ def wav_metadata(data: bytes, field: str) -> tuple[int, int]:
     return samples, rate
 
 
-def tracks(input_root: Path, scenes: list[dict]):
+def tracks(input_root: Path, references: list[dict]):
+    """Derive timing from the exact WAV bytes that passed the hash check."""
     total = 0
-    for position, scene in enumerate(scenes):
+    for position, reference in enumerate(references):
         field = f"scenes[{position}].audio"
-        reference = scene["audio"]
         data = read_local(input_root, reference["path"], ".wav", min(MAX_WAV_BYTES, TOTAL_WAV_BYTES - total), field)
         total += len(data)
         if sha256(data).hexdigest() != reference["sha256"]:

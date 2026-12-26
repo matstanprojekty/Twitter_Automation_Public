@@ -5,11 +5,11 @@ from hashlib import sha256
 from html import escape
 from pathlib import Path
 
-from ..research.package import read_object, run_identity
+from ..research.package import MAX_ARTIFACT_BYTES as MAX_SOURCE_INDEX_BYTES, read_object, require_match, run_identity
 from ..research.providers import local_workspace, read_local
 from ..research.validation import ResearchError
 from ..video.manifest import FPS
-from .manifest import VERSION, load_manifest
+from .manifest import MAX_MANIFEST_BYTES, VERSION, load_manifest
 from .sources import indexed_audio, script_reference, tracks, video_reference
 from .timing import build_timeline
 
@@ -44,6 +44,21 @@ def json_bytes(data: dict) -> bytes:
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+def verify_source_digests(workspace: Path, sources: dict) -> None:
+    """Recheck the direct references recorded in a verified package index."""
+    input_root = workspace / "input"
+    for kind in ("manifest", "audio_index", "video_manifest", "script"):
+        reference = sources[kind]
+        if reference is None:
+            continue
+        root = workspace if kind == "script" else input_root
+        limit = MAX_MANIFEST_BYTES if kind == "manifest" else MAX_SOURCE_INDEX_BYTES
+        data = read_local(root, reference["path"], ".json", limit, kind)
+        require_match(sha256(data).hexdigest(), reference["sha256"], f"{kind}.sha256")
+    for _ in tracks(input_root, sources["audio"]):
+        pass
+
+
 def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str, bytes]:
     run_identity(run_id)
     identity = {"schema_version": VERSION, "run_id": run_id}
@@ -51,8 +66,16 @@ def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str,
     manifest, digest = load_manifest(input_root, manifest_name)
     script = script_reference(workspace, manifest)
     audio_index = indexed_audio(input_root, manifest)
-    scenes, cues, warnings = build_timeline(manifest, tracks(input_root, manifest["scenes"]))
+    audio = [{"id": scene["id"], **scene["audio"]} for scene in manifest["scenes"]]
+    scenes, cues, warnings = build_timeline(manifest, tracks(input_root, audio))
     video_manifest = video_reference(input_root, manifest, scenes)
+    sources = {
+        "manifest": {"path": manifest_name, "sha256": digest},
+        "audio_index": audio_index, "video_manifest": video_manifest, "script": script, "audio": audio,
+    }
+    if video_manifest is not None:
+        # Media opens the WAVs independently and compares frame counts, not sample bytes.
+        verify_source_digests(workspace, sources)
     last_scene = scenes[-1]
     limitations = ["speech_not_verified", "rendered_film_not_checked"]
     if video_manifest is None:
@@ -89,11 +112,7 @@ def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str,
         **identity, **state,
         **{key: manifest[key] for key in ("project_id", "title", "language", "provenance")},
         "technical_status": "passed",
-        "sources": {
-            "manifest": {"path": manifest_name, "sha256": digest},
-            "audio_index": audio_index, "video_manifest": video_manifest, "script": script,
-            "audio": [{"id": scene["id"], **scene["audio"]} for scene in manifest["scenes"]],
-        },
+        "sources": sources,
         "artifacts": {name: sha256(content).hexdigest() for name, content in files.items()},
     })
     if any(len(content) > MAX_ARTIFACT_BYTES for content in files.values()):
@@ -124,6 +143,8 @@ def validate_package(workspace: Path, run_id: str) -> dict:
     run_identity(run_id)
     try:
         workspace = local_workspace(workspace)
-        return validate_directory(workspace, workspace / "output" / "subtitles" / run_id, run_id)
+        package = validate_directory(workspace, workspace / "output" / "subtitles" / run_id, run_id)
+        verify_source_digests(workspace, package["sources"])
+        return package
     except OSError:
         raise ResearchError("subtitle_package: nie można bezpiecznie odczytać artefaktów") from None

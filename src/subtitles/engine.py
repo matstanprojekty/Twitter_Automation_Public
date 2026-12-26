@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from ..research.providers import ensure_directory, local_workspace
 from ..research.validation import ResearchError
-from .package import INDEX, build_package, validate_directory, validate_package
+from .package import INDEX, build_package, validate_directory, validate_package, verify_source_digests
 
 
 def produce(workspace: Path, manifest_name: str) -> Path:
@@ -23,10 +23,11 @@ def produce(workspace: Path, manifest_name: str) -> Path:
             draft.mkdir()
             for name, content in files.items():
                 (draft / name).write_bytes(content)
-            validate_directory(workspace, draft, run_id, planned=files)
+            package = validate_directory(workspace, draft, run_id, planned=files)
             try:
                 destination.lstat()
             except FileNotFoundError:
+                verify_source_digests(workspace, package["sources"])
                 draft.rename(destination)
             else:
                 raise ResearchError("run_id: katalog przebiegu już istnieje")

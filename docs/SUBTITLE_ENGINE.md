@@ -109,9 +109,13 @@ Subtitle Engine dodatkowo ogranicza rozmiar i strukturę JSON oraz
 sprawdza ścieżki i typy plików. Porównuje SHA-256 manifestu sprzed i po
 odczycie przez Media. Odrzucenie manifestu, zmiana sumy lub niezgodność
 osi zatrzymują tworzenie pakietu. Status dotyczy walidacji wejścia
-i wyliczonej osi, a pomyślny render trzeba zweryfikować osobno. Bez
-manifestu wynik ma `calculated_from_audio` oraz
-`target_video_timeline_unconfirmed`.
+i wyliczonej osi, a pomyślny render trzeba zweryfikować osobno. Sumy
+pakietu obejmują WAV oraz wskazane pliki JSON. Plansze PNG nie mają
+własnych sum w tym kontrakcie. Podmiana poprawnego PNG pod tą samą
+ścieżką może więc pozostawić pakiet ważny. Pełna kontrola integralności
+grafik i pozostałych artefaktów produkcyjnych należy do planowanej
+integracji Quality Assurance Engine. Bez manifestu wynik ma
+`calculated_from_audio` oraz `target_video_timeline_unconfirmed`.
 
 ## Subtitle Package v1
 
@@ -135,16 +139,23 @@ odtwarzaczy interpretuje je jako sterowanie z formatu ASS.
 
 Każdy przebieg używa prywatnego katalogu tymczasowego w katalogu docelowym.
 Silnik ponownie odczytuje źródła i porównuje zapisane bajty wszystkich
-plików z odtworzonym pakietem i planem sprzed zapisu. Dopiero wtedy wykonuje
-atomową zmianę nazwy katalogu. Zmiana źródła lub plików pakietu unieważnia
-późniejszą walidację, a błąd zapisu zostawia wcześniejsze przebiegi dostępne.
-Pakiet zakłada zaufany lokalny workspace bez równoległego zapisu przez
-niezaufane procesy. Sumy zapewniają kontrolę integralności w tym modelu.
+plików z odtworzonym pakietem i planem sprzed zapisu. Czasy są obliczane
+z tych samych bajtów WAV, z których powstał wynik kontroli SHA-256.
+Po walidacji Media oraz bezpośrednio przed atomową zmianą nazwy katalogu
+silnik powtarza kontrolę sum plików wskazanych w indeksie. Wykryta zmiana
+przerywa przebieg bez automatycznego ponowienia. Późniejsze `validate`
+również sprawdza aktualność źródeł. Błąd pozostawia wcześniejsze przebiegi
+dostępne. Pakiet zakłada zaufany lokalny workspace. Między końcowym
+odczytem źródła a zmianą nazwy pozostaje okno, w którym równoległy zapis
+może zmienić plik.
 
 Manifest ma limit 512 KiB, pozostałe indeksy wejściowe do 1 MiB,
 WAV do 64 MiB na plik i 512 MiB łącznie, do jednej godziny na scenę.
 Limit przebiegu wynosi 8192 bloki i 8 MiB na artefakt wyjściowy.
-Dozwolone są lokalne PCM WAV mono lub stereo. Odczyt odrzuca m.in.
+Dozwolone są lokalne PCM WAV mono lub stereo, w klasycznym formacie
+PCM i w poprawnym WAVE_FORMAT_EXTENSIBLE z podtypem PCM. Dla rozszerzenia
+silnik sprawdza spójność `cbSize` (co najmniej 22 bajty), podtyp oraz
+liczbę ważnych bitów od 1 do rozmiaru kontenera. Odczyt odrzuca m.in.
 przekierowania ścieżek, wielokrotne dowiązania plików, zduplikowane klucze
 JSON, niedozwolone znaki sterujące i niespójny rozmiar danych WAV.
 
@@ -249,3 +260,30 @@ demonstracje przeszły walidację, kontrolę SHA-256 i odczyt sześciu
 bloków w obu formatach przez FFprobe. Kontrola LF, zakresu zmian,
 danych prywatnych i `git diff --check` przeszła. Gitleaks był
 niedostępny, a wyniki demonstracji pozostały w ignorowanym `workspace/`.
+
+### Kontrola integralności 026C
+
+- **A — RESOLVED.** Przed poprawką zmiana jednej próbki podczas drugiej
+  walidacji Media pozostawiała stary SHA-256 w udostępnionym pakiecie.
+  Natychmiastowe `validate` odrzucało ten wynik. Dodatkowe kontrole
+  zatrzymują przebieg po zmianie WAV podczas walidacji lub po kontroli
+  zapisanych artefaktów. Wcześniejszy pakiet i jego źródła zachowują
+  poprawność w teście z osobnymi plikami wejściowymi.
+- **B — RESOLVED.** Przed poprawką rozszerzenie z `cbSize = 0` i 17
+  ważnymi bitami w kontenerze 16-bitowym przechodziło `produce` i
+  `validate`. Walidacja nagłówka odrzuca ten przypadek. Poprawne
+  warianty mono i stereo zachowują zgodność osi z Media.
+- **C — RESOLVED.** Podmiana poprawnego PNG pod tą samą ścieżką
+  pozostawia ważny pakiet. Dokumentacja opisuje zakres statusu i sum,
+  a roadmapa przypisuje pełną kontrolę grafiki do Quality Assurance
+  Engine. Regresja utrwala obecny zakres kontraktu.
+
+Zmieniono `src/subtitles/engine.py`, `src/subtitles/package.py`,
+`src/subtitles/sources.py`, `tests/test_subtitle_engine.py`, ten dokument
+oraz `ROADMAP.md`. Na Pythonie 3.14.0 zaliczono 24 testy modułu
+(19 wcześniejszych i 5 nowych) oraz wszystkie 181 testów pełnej regresji.
+Pakiety PL i EN przeszły walidację, kontrolę SHA-256 i porównanie czasów
+wszystkich 24 bloków SRT i WebVTT odczytanych przez FFprobe. Sprawdzono
+LF, składnię w gramatyce 3.13, `git diff --check` oraz dane prywatne
+i zakres plików. Gitleaks był niedostępny. Wyniki demonstracji
+pozostały w ignorowanym `workspace/`.
