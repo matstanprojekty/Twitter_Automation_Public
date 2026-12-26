@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-demo",
+  "title": "NAS vs. SAN — subtitle demonstration",
+  "language": "en-US",
+  "purpose": "demonstration",
+  "provenance": {
+    "kind": "test_fixture",
+    "script_run_id": null
+  },
+  "timing_mode": "manual",
+  "readability": {
+    "max_line_chars": 42,
+    "max_lines": 2,
+    "min_duration_ms": 1000,
+    "max_duration_ms": 7000,
+    "max_chars_per_second": 20
+  },
+  "audio_index": "video-audio.json",
+  "video_manifest": null,
+  "scenes": [
+    {
+      "id": "intro",
+      "narration": "Compare two ways to provide access to storage.",
+      "audio": {
+        "path": "scene-intro.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      },
+      "cues": [
+        {
+          "start_ms": 200,
+          "end_ms": 5800,
+          "text": "Compare two ways to provide access to storage."
+        }
+      ]
+    },
+    {
+      "id": "nas",
+      "narration": "NAS shares files, e.g. over SMB or NFS.",
+      "audio": {
+        "path": "scene-nas.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      },
+      "cues": [
+        {
+          "start_ms": 200,
+          "end_ms": 5800,
+          "text": "NAS shares files, e.g. over SMB or NFS."
+        }
+      ]
+    },
+    {
+      "id": "san",
+      "narration": "A SAN gives hosts access to block storage.",
+      "audio": {
+        "path": "scene-san.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      },
+      "cues": [
+        {
+          "start_ms": 200,
+          "end_ms": 5800,
+          "text": "A SAN gives hosts access to block storage."
+        }
+      ]
+    },
+    {
+      "id": "differences",
+      "narration": "A NAS client opens files. A SAN host sees a block device.",
+      "audio": {
+        "path": "scene-differences.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      },
+      "cues": [
+        {
+          "start_ms": 200,
+          "end_ms": 5800,
+          "text": "A NAS client opens files. A SAN host sees a block device."
+        }
+      ]
+    },
+    {
+      "id": "use-cases",
+      "narration": "Use NAS when office users need to share files.",
+      "audio": {
+        "path": "scene-use-cases.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      },
+      "cues": [
+        {
+          "start_ms": 200,
+          "end_ms": 5800,
+          "text": "Use NAS when office users need to share files."
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "narration": "Choose based on how applications need to access data.",
+      "audio": {
+        "path": "scene-summary.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      },
+      "cues": [
+        {
+          "start_ms": 200,
+          "end_ms": 5800,
+          "text": "Choose based on how applications need to access data."
+        }
+      ]
+    }
+  ]
+}

@@ -35,6 +35,10 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   i ich decyzje przed wdrożeniem wieloużytkownikowym.
 - Zaprojektować Quality Assurance Engine do wspólnej kontroli artefaktów
   i zebrania ustaleń do ręcznej akceptacji.
+- Objąć kontrolą integralności Quality Assurance Engine wszystkie
+  artefakty produkcyjne, w tym plansze PNG. Subtitle Package v1 sprawdza
+  ścieżki plansz przez Media, a sumy obejmują audio, wskazane pliki JSON
+  i artefakty napisów.
 
 ## Etap 4 — multimedia i przepływy
 
@@ -47,6 +51,11 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   zaakceptował anglojęzyczny film NAS vs. SAN z Piper Joe. Polski Piper
   Darkman działa technicznie, a wymowa angielskich terminów w polskiej
   narracji wymaga poprawy. [Ocena ręczna](AUDIO_PRONUNCIATION_AUDIT.md)
+- Subtitle Engine MVP tworzy lokalne SRT, WebVTT i pakiet do ręcznego
+  przeglądu w trybie szacowanym lub ręcznym. [Kontrakt i demonstracja](SUBTITLE_ENGINE.md)
+- Zaprojektować lokalny forced alignment i ocenić dokładność na referencyjnych
+  nagraniach PL i EN. Rozpoznawanie mowy i podłączenie zatwierdzonych
+  napisów do montażu wymagają osobnych etapów.
 
 ## Etap 5 — integracje i archiwizacja
 

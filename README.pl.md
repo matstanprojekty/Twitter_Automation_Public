@@ -69,11 +69,12 @@ flowchart TD
     Script --> ScriptReview["Oczekiwanie na przegląd scenariusza"]
     ScriptReview -.-> Graphics["Graphic Production Engine (MVP)"]
     ScriptReview -.-> Audio["Audio Production Engine (MVP)"]
-    ScriptReview -.-> Subtitles["Subtitle Engine (planowany)"]
+    Script -->|Sceny robocze| Subtitles["Subtitle Engine (MVP)"]
     Audio --> Subtitles
+    Subtitles --> SubtitleReview["Napisy do ręcznego przeglądu"]
     Graphics --> Media["Media Production Engine (MVP)"]
     Audio --> Media
-    Subtitles --> Media
+    SubtitleReview -.-> Media
     Media --> QA["Quality Assurance Engine (planowany)"]
     QA --> Final["Końcowa akceptacja przez człowieka (planowany etap)"]
     Final --> Archive["Archiwum (planowane)"]
@@ -82,8 +83,8 @@ flowchart TD
     classDef mvp stroke-width:2px
     classDef planned stroke-dasharray:5 4
     classDef inProgress stroke-width:3px,stroke-dasharray:2 2
-    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Media mvp
-    class Orchestrator,Subtitles,QA,Final,Archive planned
+    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Subtitles,SubtitleReview,Media mvp
+    class Orchestrator,QA,Final,Archive planned
     class CI inProgress
 ```
 
@@ -99,7 +100,7 @@ Media Production Engine MVP tworzy pakiet do ręcznego przeglądu. Wspólny etap
 | Media Production Engine i przekazanie do przeglądu | Zaimplementowane MVP | Montaż PNG i WAV według manifestu, techniczne kontrole MP4, raport i rekord oczekujący na ręczny przegląd. [Wideo](docs/MEDIA_PRODUCTION_ENGINE.md) |
 | GitHub Actions CI i kontrole bezpieczeństwa | W trakcie wdrażania | Implementacja i hardening na gałęzi PR są zakończone. Niezależny Code Review odbył się w osobnej sesji Codexa poza systemem recenzji pull requestów GitHuba. Integracja z `main` czeka na scalenie. [PR #1](https://github.com/matstanprojekty/Twitter_Automation_Public/pull/1) |
 | Script Production Engine | Wdrożone MVP | Walidacja ręcznie napisanych scen względem zatwierdzonego researchu i zapis lokalnego pakietu oczekującego na przegląd. [Silnik scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md) |
-| Subtitle Engine | Planowane | Przygotowanie i walidacja napisów z kodami czasowymi dla każdego języka. |
+| Subtitle Engine | Wdrożone MVP | Lokalne SRT i WebVTT z tekstów scen i plików WAV, z czasami szacowanymi lub podanymi przez operatora. Pakiet oczekuje na ręczny przegląd. [Silnik napisów](docs/SUBTITLE_ENGINE.md) |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
 | Quality Assurance Engine i końcowa akceptacja | Planowane | Zebranie kontroli technicznych i ustaleń redakcyjnych oraz zapis akceptacji gotowego materiału. |
 | Archiwum i walidacja end-to-end | Planowane | Archiwizacja zatwierdzonych pakietów w kontrolowanym magazynie lokalnym i sprawdzenie pełnego przepływu dwujęzycznego od pojedynczego pomysłu. [Roadmapa](docs/ROADMAP.md) |
@@ -113,7 +114,8 @@ Przy HEAD PR #1 `ca45cd9` ostatni przebieg Actions dla tego commita zaliczył cz
 1. **Research.** Zacznij od briefu, np. „Wyjaśnij początkującym studentom kierunków sieciowych różnicę między dostępem do plików przez NAS a dostępem blokowym przez SAN”. Przygotuj lokalne teksty źródłowe, proponowane twierdzenia i fragmenty dowodowe. Uruchom Research Engine, sprawdź dowody i zapisz decyzje o dopuszczeniu twierdzeń.
 2. **Scenariusz.** Powiąż polski i angielski szkic z tym samym zatwierdzonym researchem demonstracyjnym. Obie wersje mają sześć scen o wspólnych identyfikatorach. Oceń narrację i instrukcje wizualne ręcznie. [Demonstracja scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md#demonstracja-nas-vs-san)
 3. **Grafika i narracja.** Wyrenderuj plansze z polskiego i angielskiego manifestu. Uruchom każdy manifest audio z pasującym tekstem i głosem. Sprawdź wymowę terminów takich jak NAS, SAN i iSCSI w obu językach. Repozytorium zawiera przykłady grafiki i audio w obu wersjach. Angielską demonstrację z Piper zaakceptowano po ręcznym przeglądzie. Wymowa angielskich terminów w polskiej narracji wymaga dalszej pracy. [Audyt wymowy](docs/AUDIO_PRONUNCIATION_AUDIT.md)
-4. **Montaż i przegląd.** Zmontuj każdy MP4 z indeksów grafiki i audio w tym samym języku i przeczytaj raport techniczny. Oceń wyjaśnienia, wymowę, czytelność plansz i tempo w obu wersjach. Napisy z kodami czasowymi, wspólne QA i integracja archiwum są w planach. Po końcowej akceptacji właściciel może opublikować materiał ręcznie.
+4. **Napisy.** Uruchom dwujęzyczną demonstrację na syntetycznej ciszy WAV lub przygotuj lokalny pakiet do przeglądu z tekstu scen i odpowiadających im nagrań. [Demonstracja napisów](docs/SUBTITLE_ENGINE.md#demonstracja-nas-vs-san)
+5. **Montaż i przegląd.** Zmontuj każdy MP4 z indeksów grafiki i audio w tym samym języku i przeczytaj raport techniczny. Oceń wyjaśnienia, wymowę, napisy, czytelność plansz i tempo w obu wersjach. Integracja napisów z rendererem, wspólne QA i archiwizacja są w planach. Po końcowej akceptacji właściciel może opublikować materiał ręcznie.
 
 Przykłady pokazują poszczególne etapy i przekazywanie zasobów do montażu. Pełny przebieg od jednego pomysłu przez produkcję i ocenę dwóch wersji językowych aż po archiwizację pozostaje przyszłym testem end-to-end.
 

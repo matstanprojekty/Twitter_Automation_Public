@@ -69,11 +69,12 @@ flowchart TD
     Script --> ScriptReview["Pending script review"]
     ScriptReview -.-> Graphics["Graphic Production Engine (MVP)"]
     ScriptReview -.-> Audio["Audio Production Engine (MVP)"]
-    ScriptReview -.-> Subtitles["Subtitle Engine (planned)"]
+    Script -->|Draft scenes| Subtitles["Subtitle Engine (MVP)"]
     Audio --> Subtitles
+    Subtitles --> SubtitleReview["Pending subtitle review"]
     Graphics --> Media["Media Production Engine (MVP)"]
     Audio --> Media
-    Subtitles --> Media
+    SubtitleReview -.-> Media
     Media --> QA["Quality Assurance Engine (planned)"]
     QA --> Final["Human final approval (planned workflow gate)"]
     Final --> Archive["Archive (planned)"]
@@ -82,8 +83,8 @@ flowchart TD
     classDef mvp stroke-width:2px
     classDef planned stroke-dasharray:5 4
     classDef inProgress stroke-width:3px,stroke-dasharray:2 2
-    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Media mvp
-    class Orchestrator,Subtitles,QA,Final,Archive planned
+    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Subtitles,SubtitleReview,Media mvp
+    class Orchestrator,QA,Final,Archive planned
     class CI inProgress
 ```
 
@@ -99,7 +100,7 @@ The media MVP produces a package for manual review. A shared QA stage and a fina
 | Media Production Engine and review handoff | Implemented MVP | Manifest-driven assembly from PNG and WAV, technical MP4 checks, a report, and a pending manual review record. [Media](docs/MEDIA_PRODUCTION_ENGINE.md) |
 | GitHub Actions CI and security checks | Under development | Implementation and hardening are complete on the PR branch. Independent code review took place in a separate Codex session outside GitHub's pull request review system. Integration into `main` is pending. [PR #1](https://github.com/matstanprojekty/Twitter_Automation_Public/pull/1) |
 | Script Production Engine | Implemented MVP | Validate manually authored scenes against approved research and save an offline package pending review. [Script Engine](docs/SCRIPT_PRODUCTION_ENGINE.md) |
-| Subtitle Engine | Planned | Produce and validate timed subtitles for each language. |
+| Subtitle Engine | Implemented MVP | Generate offline SRT and WebVTT from scene text and local WAV, using estimated or operator-provided timing. Each package waits for manual review. [Subtitle Engine](docs/SUBTITLE_ENGINE.md) |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
 | Quality Assurance Engine and final approval gate | Planned | Consolidate technical checks and editorial findings, and record approval of the finished material. |
 | Archive and end-to-end validation | Planned | Archive approved packages in controlled local storage and verify the full bilingual workflow from a single idea. [Roadmap](docs/ROADMAP.md) |
@@ -113,7 +114,8 @@ At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of f
 1. **Research.** Start with a brief such as “Explain file access via NAS and block access via SAN to first-year networking students.” Provide local source texts, candidate claims, and supporting excerpts. Run the Research Engine, review the evidence, and record which claims are approved.
 2. **Scripts.** Bind the Polish and English drafts to the same approved demonstration research. The six scenes share IDs across languages. Review narration and visual instructions manually. [Script demo](docs/SCRIPT_PRODUCTION_ENGINE.md#demonstracja-nas-vs-san)
 3. **Graphics and narration.** Render the Polish and English graphic manifests, then run each audio manifest with its matching narration and voice. Check how terms such as NAS, SAN, and iSCSI sound in each language. The repository has bilingual graphics and audio examples. The documented English Piper demo was accepted after manual review, while Polish pronunciation of English technical terms needs further work. [Pronunciation audit](docs/AUDIO_PRONUNCIATION_AUDIT.md)
-4. **Assembly and review.** Use language-matched graphic and audio indexes to assemble each MP4 and inspect the technical report. Review the explanations, pronunciation, visual legibility, and pacing in both versions. Timed subtitles, shared QA, and archive integration are planned. After final approval, the owner can publish manually.
+4. **Subtitles.** Run the bilingual subtitle demo with synthetic silent WAV files or prepare a local review package using scene narration and matching WAV files. [Subtitle demo](docs/SUBTITLE_ENGINE.md#demonstracja-nas-vs-san)
+5. **Assembly and review.** Use language-matched graphic and audio indexes to assemble each MP4 and inspect the technical report. Review the explanations, pronunciation, subtitle timing, visual legibility, and pacing in both versions. Subtitle integration with the renderer, shared QA, and archiving are planned. After final approval, the owner can publish manually.
 
 The examples demonstrate individual stages and media handoffs. A single-idea run that produces, reviews, and archives both languages, including the planned stages, remains a future end-to-end test.
 

@@ -85,6 +85,18 @@ wewnątrz tego samego procesu ma dostęp do jego zasobów.
   i adaptacje językowe. Każdy pakiet pozostaje w stanie
   `blocked_pending_script_review`. [Kontrakt i ograniczenia](SCRIPT_PRODUCTION_ENGINE.md)
 
+### Subtitle Engine
+
+- Walidacja ogranicza wejście do lokalnego workspace, sprawdza typ i rozmiar
+  plików, ścieżki, strukturę PCM oraz SHA-256 źródeł. Dane napisów przechodzą
+  normalizację i ucieczkę znaków znaczników przed zapisem SRT i WebVTT.
+- Każdy przebieg jest izolowany. Atomowa zmiana nazwy katalogu następuje po
+  sprawdzeniu zapisanych bajtów i aktualnego stanu źródeł. Walidacja wykrywa
+  późniejsze zmiany źródeł i plików wynikowych.
+- Raport techniczny i stan ręcznego przeglądu są odrębne. Źródło Script
+  zachowuje blokadę scenariusza. Dane demonstracyjne służą wyłącznie do
+  przeglądu. [Kontrakt i model zaufania](SUBTITLE_ENGINE.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git
