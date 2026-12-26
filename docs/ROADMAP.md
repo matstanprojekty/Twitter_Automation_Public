@@ -47,6 +47,11 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   zaakceptował anglojęzyczny film NAS vs. SAN z Piper Joe. Polski Piper
   Darkman działa technicznie, a wymowa angielskich terminów w polskiej
   narracji wymaga poprawy. [Ocena ręczna](AUDIO_PRONUNCIATION_AUDIT.md)
+- Subtitle Engine MVP tworzy lokalne SRT, WebVTT i pakiet do ręcznego
+  przeglądu w trybie szacowanym lub ręcznym. [Kontrakt i demonstracja](SUBTITLE_ENGINE.md)
+- Zaprojektować lokalny forced alignment i ocenić dokładność na referencyjnych
+  nagraniach PL i EN. Rozpoznawanie mowy i podłączenie zatwierdzonych
+  napisów do montażu wymagają osobnych etapów.
 
 ## Etap 5 — integracje i archiwizacja
 

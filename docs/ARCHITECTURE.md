@@ -23,6 +23,10 @@ Script Production Engine przyjmuje ręcznie opracowane sceny i wiąże je
 z aktualnie zatwierdzonymi twierdzeniami. Zapisuje wersjonowany pakiet
 oczekujący na ręczny przegląd. [Kontrakt scenariusza](SCRIPT_PRODUCTION_ENGINE.md)
 
+Subtitle Engine przygotowuje lokalny pakiet SRT i WebVTT do ręcznego
+przeglądu na podstawie tekstu scen, próbek WAV i osi klatkowej.
+[Kontrakt napisów i demonstracja PL/EN](SUBTITLE_ENGINE.md)
+
 ## Komponenty i odpowiedzialności
 
 - **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
@@ -132,6 +136,18 @@ Ostatnim etapem jest przekazanie indeksu `video-audio.json` wraz z kopiami WAV
 do `workspace/input/audio/<run_id>/`. Pole `audio` jest zgodne z kontraktem
 sceny silnika wideo v1. Identyfikatory scen pozwalają połączyć indeks audio
 z indeksem grafiki. Ręczna ocena obejmuje wymowę, treść i prawa do materiału.
+
+### Przygotowanie napisów do przeglądu
+
+`src.subtitles` sprawdza Subtitle Manifest v1, sumy WAV i dostępne
+referencje do `video-audio.json`, Script Package v1 oraz manifestu montażu.
+Używa dokładnych czasów próbek i dopełnienia do klatek zgodnego z Media
+Production Engine. Tekst i znaczniki z trybu ręcznego przechodzą walidację
+struktury. Tryb szacowany wylicza czasy bloków proporcjonalnie do tekstu.
+Pakiet w `workspace/output/subtitles/<run_id>/` zawiera obydwa formaty,
+indeks, raport i rekord ręcznego przeglądu. Gotowość do produkcji wymaga
+bramki scenariusza oraz akceptacji napisów. Renderer nadal montuje film
+z plansz i WAV.
 
 ### Wersje językowe treści
 

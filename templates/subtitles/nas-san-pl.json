@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-demo",
+  "title": "NAS a SAN — demonstracja napisów",
+  "language": "pl-PL",
+  "purpose": "demonstration",
+  "provenance": {
+    "kind": "test_fixture",
+    "script_run_id": null
+  },
+  "timing_mode": "estimated",
+  "readability": {
+    "max_line_chars": 42,
+    "max_lines": 2,
+    "min_duration_ms": 1000,
+    "max_duration_ms": 7000,
+    "max_chars_per_second": 20
+  },
+  "audio_index": "video-audio.json",
+  "video_manifest": null,
+  "scenes": [
+    {
+      "id": "intro",
+      "narration": "Porównajmy dwa sposoby udostępniania pamięci masowej.",
+      "audio": {
+        "path": "scene-intro.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      }
+    },
+    {
+      "id": "nas",
+      "narration": "NAS udostępnia pliki, np. przez SMB lub NFS.",
+      "audio": {
+        "path": "scene-nas.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      }
+    },
+    {
+      "id": "san",
+      "narration": "SAN zapewnia dostęp do urządzeń blokowych.",
+      "audio": {
+        "path": "scene-san.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      }
+    },
+    {
+      "id": "differences",
+      "narration": "W NAS klient otwiera plik. W SAN system widzi urządzenie blokowe.",
+      "audio": {
+        "path": "scene-differences.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      }
+    },
+    {
+      "id": "use-cases",
+      "narration": "NAS sprawdza się przy współdzieleniu plików w biurze.",
+      "audio": {
+        "path": "scene-use-cases.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      }
+    },
+    {
+      "id": "summary",
+      "narration": "Dobierz rozwiązanie do sposobu dostępu i wymagań aplikacji.",
+      "audio": {
+        "path": "scene-summary.wav",
+        "sha256": "5181d7d01f140f31737c232138080788c2f5a77e9b9fb85e7845b51b57983fef",
+        "provenance": {
+          "source": "Synthetic silent PCM fixture",
+          "rights": "Test data"
+        }
+      }
+    }
+  ]
+}
