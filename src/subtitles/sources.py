@@ -218,11 +218,20 @@ def wav_metadata(data: bytes, field: str) -> tuple[int, int]:
 
 
 def tracks(input_root: Path, references: list[dict]):
+    return track_measurements(
+        references, lambda name, limit, field: read_local(input_root, name, ".wav", limit, field),
+    )
+
+
+def track_measurements(references: list[dict], read_wav):
     """Derive timing from the exact WAV bytes that passed the hash check."""
     total = 0
     for position, reference in enumerate(references):
         field = f"scenes[{position}].audio"
-        data = read_local(input_root, reference["path"], ".wav", min(MAX_WAV_BYTES, TOTAL_WAV_BYTES - total), field)
+        limit = min(MAX_WAV_BYTES, TOTAL_WAV_BYTES - total)
+        data = read_wav(reference["path"], limit, field)
+        if len(data) > limit:
+            raise ResearchError(f"{field}: przekroczony limit wielkości WAV")
         total += len(data)
         if sha256(data).hexdigest() != reference["sha256"]:
             raise ResearchError(f"{field}: niezgodna suma SHA-256 WAV")

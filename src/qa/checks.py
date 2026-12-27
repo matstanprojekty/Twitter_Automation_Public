@@ -20,12 +20,14 @@ from ..script import package as script
 from ..script.manifest import validate_manifest as validate_script_manifest
 from ..subtitles import package as subtitles
 from ..subtitles.manifest import MAX_SCENE_MS, MAX_SCENES, integer, load_manifest as load_subtitles, narration
-from ..subtitles.sources import audio_locale, wav_metadata
+from ..subtitles.sources import (
+    audio_locale, indexed_audio, script_reference, video_reference, wav_metadata,
+)
 from ..video.manifest import (
     FPS, HEIGHT, LANGUAGE_TAG, SAMPLE_RATE, WIDTH, ProductionError, required_text,
 )
 from ..video.render import run_tool, tool_path as tool
-from .evidence import DependencyAccessDenied, Evidence, UnstableInputs
+from .evidence import DependencyAccessDenied, Evidence, UnstableInputs, parse_json
 from .manifest import COMPONENTS
 from .probe import (
     FRAME_TOLERANCE, SAMPLE_TOLERANCE, FilmMeasurements, film_measurements, number, wav_probe_matches,
@@ -469,32 +471,65 @@ class Audit:
         self.assembly_artifacts("video_manifest", assembly)
         return assembly
 
-    def subtitles(self, run_id: str) -> dict:
+    def subtitle_assembly_dependency(self, manifest: dict, reference: dict, report: dict | None) -> list[dict]:
+        name = manifest["video_manifest"]
+        assembly = self.assembly_references(name)
+        research.require_match(self.evidence.files[f"input/{name}"], reference["sha256"], "video_manifest.sha256")
+        for entry in assembly["entries"]:
+            for key, suffix in ASSEMBLY_ASSETS:
+                self.evidence.read(f"input/{entry[key]['path']}", suffix)
+        if report is not None:
+            current = video_reference(self.workspace / "input", manifest, report["scenes"])
+            research.require_match(current, reference, "video_manifest")
+        return assembly["entries"]
+
+    def subtitles(self, run_id: str) -> dict | None:
         prefix = f"output/subtitles/{run_id}"
-        package_index = self.evidence.json(f"{prefix}/{subtitles.INDEX}")
-        for filename in ("subtitles.srt", "subtitles.vtt", "subtitle-index.json", "technical-report.json", "review.json"):
-            self.evidence.read(f"{prefix}/{filename}", Path(filename).suffix)
-        name = package_index["sources"]["manifest"]["path"]
+        artifacts = {name: self.evidence.read(f"{prefix}/{name}", Path(name).suffix)
+                     for name in (subtitles.INDEX, *subtitles.ARTIFACTS)}
+        package = parse_json(artifacts[subtitles.INDEX], subtitles.INDEX)
+        subtitles.verify_artifact_digests(package, artifacts, run_id)
+        sources = package["sources"]
+        name = sources["manifest"]["path"]
         self.evidence.read(f"input/{name}", ".json")
-        manifest, _ = load_subtitles(self.workspace / "input", name)
-        for key in ("audio_index", "video_manifest"):
-            if manifest[key] is not None:
-                self.evidence.read(f"input/{manifest[key]}", ".json")
-        for scene in manifest["scenes"]:
-            self.wav(scene["audio"]["path"])
+        input_root = self.workspace / "input"
+        manifest, digest = load_subtitles(input_root, name)
+        if digest != self.evidence.files[f"input/{name}"]:
+            raise UnstableInputs("Subtitle Manifest changed during inspection")
+
+        report = None
+        with self.check("subtitles", "Local subtitle artifacts and source WAVs"):
+            report = subtitles.local_timeline(
+                run_id, manifest, {"path": name, "sha256": digest}, package, artifacts,
+                lambda path, _limit, _field: self.evidence.read(f"input/{path}", ".wav"),
+            )
+
+        dependencies_start = len(self.findings)
+        if manifest["audio_index"] is not None:
+            with self.check("subtitles", "Subtitle audio index"):
+                self.evidence.read(f"input/{manifest['audio_index']}", ".json")
+                research.require_match(indexed_audio(input_root, manifest), sources["audio_index"], "audio_index")
         images = []
         if manifest["video_manifest"] is not None:
-            images = self.assembly_references(manifest["video_manifest"])["entries"]
-            for entry in images:
-                for key, suffix in ASSEMBLY_ASSETS:
-                    self.evidence.read(f"input/{entry[key]['path']}", suffix)
+            with self.check("subtitles", "Subtitle assembly dependency", images=True):
+                images = self.subtitle_assembly_dependency(manifest, sources["video_manifest"], report)
         script_id = manifest["provenance"]["script_run_id"]
         if script_id is not None:
-            self.script_dependencies(script_id)
-        package = subtitles.validate_package(self.workspace, run_id)
-        for scene in images:
-            self.png(scene["image"]["path"], "subtitles", scene["id"])
-        report = self.evidence.json(f"{prefix}/technical-report.json")
+            with self.check("subtitles", "Subtitle Script Package"):
+                self.script_dependencies(script_id)
+                research.require_match(script_reference(self.workspace, manifest), sources["script"], "script")
+
+        dependencies_current = report is not None and not any(
+            finding["status"] in (FAIL, NOT_CHECKED) for finding in self.findings[dependencies_start:]
+        )
+        for entry in images:
+            with self.check("subtitles", "Subtitle assembly PNG", images=True):
+                self.png(entry["image"]["path"], "subtitles", entry["id"])
+        if report is None:
+            return None
+        if dependencies_current:
+            self.add("subtitles", "SUBTITLE_DEPENDENCIES_CURRENT", PASS,
+                     "Referenced Subtitle Package source contracts and digests checked.")
         self.identity("subtitles", project_id=package["project_id"], language=package["language"],
                       scenes=[scene["id"] for scene in report["scenes"]], purpose=package["purpose"])
         self.gap("subtitles", "SPEECH_MATCH_UNVERIFIED", "Speech-to-text agreement requires a manual review.")
@@ -513,7 +548,7 @@ class Audit:
         if package["timing_mode"] == "estimated":
             self.add("subtitles", "SUBTITLE_TIMING_ESTIMATED", WARNING,
                      "Subtitle cues use estimated timing.", LIMITATION, required=False)
-        return {"manifest": manifest, "report": report, "package": package}
+        return {"manifest": manifest, "report": report, "package": package if dependencies_current else {}}
 
     def film(self, run_id: str) -> dict:
         name = f"output/{run_id}/film.mp4"
@@ -649,6 +684,15 @@ class Audit:
 
     def film_subtitle_timelines(self, film: dict | None, captions: dict | None) -> None:
         declared_match = measured_match = None
+        timeline = film["measured_timeline"] if film is not None else None
+        missing_measurement = ""
+        if timeline is None:
+            missing_measurement = "Usable current MP4 timing measurements are unavailable."
+        elif captions is not None:
+            missing_measurement = "Current MP4 timing measurements are incomplete."
+        if captions is None:
+            missing_measurement = (missing_measurement + " The subtitle timeline could not be verified "
+                                   "from local artifacts and source WAVs.").strip()
         if film is not None and captions is not None:
             report = captions["report"]
             declared = list(film["declared"].items())
@@ -657,7 +701,6 @@ class Audit:
                 declared_match = False
             elif film["expected_verified"] and film["assembly"] is not None:
                 declared_match = True
-            timeline = film["measured_timeline"]
             if timeline is not None:
                 measured_match = timeline.matches(report["total_frames"], report["fps"])
 
@@ -667,8 +710,8 @@ class Audit:
              "Declared film and subtitle scene timelines compared.",
              "Declared timeline comparison requires the validated assembly and reports."),
             ("FILM_SUBTITLE_TIMELINE", measured_match,
-             "Measured MP4 container and video timeline compared with the full subtitle timeline.",
-             "Timeline comparison requires usable current MP4 measurements and a verified subtitle timeline."),
+             "Current MP4 timing compared with the subtitle timeline verified from local artifacts and source WAVs.",
+             missing_measurement),
         ):
             if result is None:
                 self.gap("film", code, unavailable, required=required)
@@ -722,7 +765,9 @@ class Audit:
                 continue
             start = len(self.findings)
             with self.check(component, images=component in ("graphics", "video_manifest", "subtitles", "film")):
-                self.components[component] = getattr(self, component)(reference)
+                checked = getattr(self, component)(reference)
+                if checked is not None:
+                    self.components[component] = checked
             if not any(item["status"] == FAIL or item["code"] == "COMPONENT_CHECK_UNAVAILABLE"
                        for item in self.findings[start:]):
                 self.add(component, "COMPONENT_CHECKED", PASS, "Available component contracts checked.",

@@ -441,13 +441,15 @@ film. The check does not verify speech alignment.
 PASS` zarówno przy odmowie odczytu MP4 i manifestu, jak i z dostępnym MP4
 o czasie kontenera 1,066667 s wobec 90 klatek napisów przy 30 FPS. Po zmianie
 kontrola zmierzonej osi daje odpowiednio `NOT_CHECKED` i `FAIL`. Przy dostępnym
-krótszym MP4 i niedostępnym manifeście pomiar również daje `FAIL`.
+krótszym MP4 pomiar dawał `FAIL`, gdy walidator napisów mógł sprawdzić
+wszystkie swoje zależności niezależnie od niedostępnego manifestu filmu.
 
 **EN.** Before the fix, the 027F fixture reported `FILM_SUBTITLE_TIMELINE:
 PASS` both when the MP4 and manifest were unreadable and when the readable
 MP4 had a 1.066667-second container for a 90-frame subtitle timeline at 30 FPS.
 The measured comparison now reports `NOT_CHECKED` and `FAIL` respectively.
-It also reports `FAIL` when the shorter MP4 is readable and the manifest is unavailable.
+It also reported `FAIL` when the shorter MP4 was readable and the Subtitle
+validator could check its dependencies independently of the unavailable film manifest.
 
 **PL.** Zmieniono `src/qa/checks.py`, `src/qa/probe.py`,
 `tests/test_quality_assurance_engine.py` i ten dokument. Na Windows,
@@ -465,3 +467,97 @@ PNG replacement and stale results. An independent check confirmed 24
 artifact and 40 current dependency hashes. Python 3.13 grammar was checked
 in 55 files. LF and Git whitespace checks passed. Gitleaks was unavailable,
 so local secret and private-path patterns were checked.
+
+## Dowody przy częściowej niedostępności 027H / Evidence with unavailable dependencies
+
+**PL.** Pełny walidator Subtitle Package v1 nadal odtwarza pakiet z aktualnych
+źródeł, porównuje wszystkie bajty i ponownie sprawdza sumy źródeł. Odmowa
+odczytu wymaganej zależności uniemożliwia pełną walidację. QA może tymczasem
+zweryfikować oś napisów w ograniczonym zakresie. Sprawdza SHA-256 artefaktów,
+odczytuje manifest napisów, wiąże go z sumą pakietu i wyznacza oś z prawidłowych
+WAV PCM zgodnych z sumami w manifeście. Z tej osi oraz manifestu odtwarza
+indeks, raport, pliki cue, SRT, WebVTT i dokument przeglądu. Porównuje ich
+bajty z pakietem. Sumy niedostępnych źródeł zewnętrznych pozostają
+deklaracjami. Wynik lokalny udostępnia wyłącznie dane osi i ostrzeżenia
+o czytelności.
+
+**EN.** The full Subtitle Package v1 validator still rebuilds from current
+sources, compares all bytes, and rechecks source hashes. A required dependency
+that cannot be read prevents full validation. QA can verify a narrower piece
+of evidence by checking artifact hashes, binding the Subtitle Manifest to
+the package, and deriving timing from valid PCM WAVs that match the manifest
+hashes. It uses that timeline and the manifest to regenerate the package index,
+report, cue index, SRT, WebVTT, and review record, then compares their bytes
+with the stored package. Digests for unavailable external sources remain
+claims. The scoped result exposes timeline data and readability warnings.
+
+| Kontrola / Check | Dowody i zależności / Evidence and dependencies | Wynik przy luce / Result when evidence is unavailable |
+| --- | --- | --- |
+| Integralność artefaktów napisów / Subtitle artifact integrity | Indeks pakietu oraz pięć artefaktów. Sprawdzenie SHA-256 poprzedza odczyt WAV. / Package index and five artifacts. SHA-256 verification precedes WAV access. | Odmowa odczytu daje `NOT_CHECKED`. Niezgodność sumy daje `FAIL`. / Access denial yields `NOT_CHECKED`. A digest mismatch yields `FAIL`. |
+| `SUBTITLE_FILES_AND_WAV_SHA256` | Artefakty, manifest napisów i wszystkie WAV. Oś pochodzi z liczby próbek i częstotliwości. / Artifacts, Subtitle Manifest, and all WAVs. Timing comes from sample counts and rates. | Brak wiarygodnej osi wstrzymuje porównanie filmu. Niespójne dane dają `FAIL`. / Without a verified timeline the film comparison remains unchecked. Inconsistent data yields `FAIL`. |
+| `SUBTITLE_DEPENDENCIES_CURRENT` | Lokalny wynik oraz aktualne wskazane źródła, w tym indeks Audio, manifest montażu z referencjami PNG i WAV oraz pakiet Script z Research. / Local evidence and current selected sources, including the Audio index, assembly manifest with PNG and WAV references, and the Script Package with Research. | Odmowa odczytu daje osobne `COMPONENT_CHECK_UNAVAILABLE`. Rozbieżność źródła daje `FAIL`. / Access denial yields a separate `COMPONENT_CHECK_UNAVAILABLE`. A source mismatch yields `FAIL`. |
+| `FILM_SUBTITLE_DECLARED_TIMELINE` | Zweryfikowana oś napisów i deklaracje scen filmu. `PASS` wymaga też poprawnych oczekiwań filmu i zweryfikowanego powiązania montażu. / Verified subtitle timeline and declared film scenes. `PASS` also requires valid film expectations and a verified assembly link. | `NOT_CHECKED` bez wystarczających dowodów. Potwierdzona sprzeczność deklaracji daje `FAIL` także bez montażu. / `NOT_CHECKED` with insufficient evidence. A confirmed conflict gives `FAIL` even without assembly. |
+| `FILM_SUBTITLE_TIMELINE` | Zweryfikowana oś napisów oraz aktualny FFprobe MP4. Liczba klatek, obie częstotliwości i czasy strumienia wideo i kontenera. / Verified subtitle timeline and current MP4 FFprobe data. Frame count, both rates, and video stream and container durations. | `NOT_CHECKED` wskazuje brak dowodu. Potwierdzona rozbieżność daje `FAIL` również przy niesprawdzonych zależnościach lub komponentach opcjonalnych. / `NOT_CHECKED` identifies the missing evidence. A confirmed mismatch gives `FAIL` even with unchecked dependencies or optional components. |
+| `SUBTITLE_ASSEMBLY_*`, `SUBTITLE_AUDIO_*`, `SUBTITLE_SCRIPT_RUN` | Odwołania z lokalnie zweryfikowanego manifestu i zweryfikowane odwołania drugiej strony. Oś montażu porównuje zweryfikowane liczby klatek poszczególnych WAV. / Locally verified manifest references and verified references on the other side. Assembly timing compares verified per-WAV frame counts. | Brak jednej strony pozostawia zależne porównanie niewykonane. Ustalona niezgodność pozostaje `FAIL`. / A missing side leaves its comparison unperformed. An established mismatch remains `FAIL`. |
+
+**PL.** Przegląd powiązań potwierdził dotychczasowe rozdzielenie w Audio i
+Media. Po walidacji struktury Audio udostępnia powiązania indeksu przed
+pomiarami PCM i głośności. Media porównuje zadeklarowany raport i mierzy
+MP4 także przy niedostępnym montażu. Powiązanie Script–Research wymaga
+aktualnych decyzji i zachowanych kopii źródeł. Wynik techniczny nie
+potwierdza zgodności napisów z mową, osadzenia napisów ani tego, które
+bajty wejściowe trafiły do historycznego renderu.
+
+**EN.** The dependency review confirmed the existing separation in Audio and
+Media. Audio makes validated index links available before PCM and loudness
+measurements. Media checks the report and measures MP4 even when assembly is
+unavailable. The Script–Research link requires current decisions and retained
+source snapshots. Technical results leave speech alignment, subtitle embedding,
+and historical render input identity to separate review.
+
+**PL.** Na bazie `2188836`, z odmową odczytu wspólnego montażu, pomiar
+MP4 wykazał 32 klatki i 1,066667 s wobec 90 klatek napisów przy 30 FPS.
+Porównanie obu osi dawało `NOT_CHECKED`. Deklaracja 90 klatek uruchamiała
+odrębny `FAIL` filmu i kod 2. Po skorygowaniu raportu filmu do 32 klatek
+kod wynosił 3 dla wymaganych komponentów i 0 dla opcjonalnych. Po 027H
+porównanie zmierzonej osi daje `FAIL` i kod 2 we wszystkich czterech
+wariantach. Zgodne osie dają `PASS` porównania przy zachowanym
+`NOT_CHECKED` pełnej kontroli źródeł. Zmodyfikowany raport lub indeks cue
+nie przechodzi odtworzenia nawet po przeliczeniu sum, a niezgodność SHA-256
+artefaktu lub WAV pozostaje błędem.
+
+**EN.** At `2188836`, denying access to the shared assembly left the
+timeline comparison `NOT_CHECKED` for a 32-frame, 1.066667-second MP4
+and a 90-frame, 30 FPS subtitle timeline. A 90-frame film report triggered
+an independent film failure and exit 2. Updating the report to 32 frames
+produced exit 3 for required components and exit 0 for optional components.
+With 027H, the measured comparison fails and exits 2 in all four cases.
+Matching timelines pass the comparison while the full source check remains
+`NOT_CHECKED`. Recomputed hashes for modified reports or cue indexes do
+not pass reconstruction. Artifact or WAV hash mismatches remain failures.
+
+**PL.** Zmieniono `src/qa/checks.py`, `src/subtitles/package.py`,
+`src/subtitles/sources.py`, `tests/test_quality_assurance_engine.py`
+i ten dokument.
+
+**PL.** Weryfikacja na Pythonie 3.14.0 objęła 45 testów QA (42 wcześniejsze
+i 3 nowe testy macierzy), 24 testy Subtitle Engine i wszystkie 226 testów
+projektu. Pełny przebieg przeszedł poza sandboxem Windows, który blokował
+tworzenie testowych dowiązań i punktów połączenia. Pełny zakres techniczny
+z MP4 zachował blokady przeglądu i produkcyjnego przekazania. Oba dema dały
+`PASS / WARNING / FAIL / FAIL` i wykryły nieaktualność wcześniejszego pakietu.
+Niezależna kontrola potwierdziła 24 sumy artefaktów i 40 sum aktualnych
+zależności. Sprawdzono gramatykę Pythona 3.13 w 55 plikach, LF zmienionych
+plików i oba warianty `git diff --check`. Gitleaks był niedostępny.
+Lokalna kontrola wzorców sekretów, prywatnych ścieżek i artefaktów przeszła.
+
+**EN.** Python 3.14.0 passed 45 QA tests (42 existing and 3 dependency
+matrix tests), 24 Subtitle Engine tests, and all 226 project tests. The
+full suite passed outside the Windows sandbox, which blocked creation of
+test hard links and junctions. Full technical scope with MP4 preserved
+manual review and production handoff holds. Both demos returned
+`PASS / WARNING / FAIL / FAIL` and detected a stale package. Independent
+checks confirmed 24 artifact hashes and 40 current dependency hashes.
+Python 3.13 grammar was checked in 55 files. LF and both
+`git diff --check` variants passed. Gitleaks was unavailable. Local pattern
+checks for secrets, private paths, and generated artifacts passed.

@@ -1,19 +1,25 @@
 """Generate and validate the on-disk Subtitle Package v1."""
 
 import json
+import re
+from collections.abc import Callable
 from hashlib import sha256
 from html import escape
 from pathlib import Path
 
-from ..research.package import MAX_ARTIFACT_BYTES as MAX_SOURCE_INDEX_BYTES, read_object, require_match, run_identity
+from ..research.package import (
+    MAX_ARTIFACT_BYTES as MAX_SOURCE_INDEX_BYTES, read_object, require_identity, require_match, run_identity,
+)
 from ..research.providers import local_workspace, read_local
-from ..research.validation import ResearchError
+from ..research.validation import ResearchError, record
+from ..script import package as script_package
 from ..video.manifest import FPS
 from .manifest import MAX_MANIFEST_BYTES, VERSION, load_manifest
-from .sources import indexed_audio, script_reference, tracks, video_reference
+from .sources import indexed_audio, script_reference, track_measurements, tracks, video_reference
 from .timing import build_timeline
 
 INDEX = "subtitle-package.json"
+ARTIFACTS = ("subtitles.srt", "subtitles.vtt", "subtitle-index.json", "technical-report.json", "review.json")
 REVIEW_STATUS = "pending_manual_review"
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 SRT_ESCAPES = str.maketrans({"{": "&#123;", "}": "&#125;", "\\": "&#92;"})
@@ -61,7 +67,6 @@ def verify_source_digests(workspace: Path, sources: dict) -> None:
 
 def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str, bytes]:
     run_identity(run_id)
-    identity = {"schema_version": VERSION, "run_id": run_id}
     input_root = workspace / "input"
     manifest, digest = load_manifest(input_root, manifest_name)
     script = script_reference(workspace, manifest)
@@ -76,6 +81,13 @@ def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str,
     if video_manifest is not None:
         # Media opens the WAVs independently and compares frame counts, not sample bytes.
         verify_source_digests(workspace, sources)
+    return package_files(run_id, manifest, sources, scenes, cues, warnings)
+
+
+def package_files(run_id: str, manifest: dict, sources: dict, scenes: list[dict],
+                  cues: list[dict], warnings: list[dict]) -> dict[str, bytes]:
+    identity = {"schema_version": VERSION, "run_id": run_id}
+    video_manifest, script = sources["video_manifest"], sources["script"]
     last_scene = scenes[-1]
     limitations = ["speech_not_verified", "rendered_film_not_checked"]
     if video_manifest is None:
@@ -118,6 +130,52 @@ def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str,
     if any(len(content) > MAX_ARTIFACT_BYTES for content in files.values()):
         raise ResearchError("subtitle_package: przekroczony limit wielkości artefaktu")
     return files
+
+
+def verify_artifact_digests(index: dict, artifacts: dict[str, bytes], run_id: str) -> None:
+    """Check local artifact integrity even before the source WAVs can be read."""
+    require_identity(index, {"schema_version": VERSION, "run_id": run_id}, INDEX)
+    require_match(index.get("artifacts"), {
+        name: sha256(artifacts[name]).hexdigest() for name in ARTIFACTS
+    }, "subtitle_package.artifacts")
+
+
+def local_timeline(run_id: str, manifest: dict, manifest_reference: dict, index: dict,
+                   artifacts: dict[str, bytes], read_wav: Callable[[str, int, str], bytes]) -> dict:
+    """Rebuild the local evidence from the Subtitle Manifest and hash-checked PCM.
+
+    External digests are treated as recorded claims. The caller must separately
+    verify them and their source contracts before reporting full package validity.
+    """
+    sources = {"manifest": manifest_reference}
+    recorded = record(index.get("sources"), "sources", "manifest audio_index video_manifest script audio")
+    script_id = manifest["provenance"]["script_run_id"]
+    script_path = f"output/script/{script_id}/{script_package.INDEX}" if script_id else None
+    for kind, path in (("audio_index", manifest["audio_index"]), ("video_manifest", manifest["video_manifest"]),
+                       ("script", script_path)):
+        if path is None:
+            sources[kind] = None
+            continue
+        reference = recorded[kind]
+        digest = reference.get("sha256") if isinstance(reference, dict) else None
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ResearchError(f"{kind}.sha256: invalid recorded digest")
+        if kind == "script":
+            sources[kind] = {
+                "run_id": script_id, "path": path, "sha256": digest,
+                "review_status": script_package.REVIEW_STATUS, "handoff_status": script_package.HANDOFF_STATUS,
+            }
+        else:
+            sources[kind] = {"path": path, "sha256": digest}
+    sources["audio"] = [{"id": scene["id"], **scene["audio"]} for scene in manifest["scenes"]]
+    require_match(recorded, sources, "subtitle_package.sources")
+    scenes, cues, warnings = build_timeline(manifest, track_measurements(sources["audio"], read_wav))
+    expected = package_files(run_id, manifest, sources, scenes, cues, warnings)
+    for name, content in expected.items():
+        if artifacts[name] != content:
+            raise ResearchError(f"{name}: inconsistent subtitle artifact")
+    report = json.loads(expected["technical-report.json"])
+    return {key: report[key] for key in ("fps", "total_frames", "scenes", "warnings")}
 
 
 def validate_directory(workspace: Path, directory: Path, run_id: str, *, planned: dict | None = None) -> dict:

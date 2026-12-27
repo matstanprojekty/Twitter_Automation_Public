@@ -17,7 +17,7 @@ from PIL import Image
 
 from src.media_process import MediaToolUnavailable, multimedia_env, multimedia_restricted
 from src.qa import demo, engine
-from src.qa.checks import FAIL, NOT_CHECKED, PASS, WARNING, ToolsUnavailable, aggregate
+from src.qa.checks import FAIL, NOT_CHECKED, PASS, WARNING, ToolsUnavailable, aggregate, inspect_film
 from src.qa.evidence import Evidence, UnstableInputs
 from src.qa.manifest import COMPONENTS, validate_manifest
 from src.research import demo as research_demo
@@ -27,7 +27,7 @@ from src.research.package import validate_package as validate_research
 from src.research.validation import ResearchError
 from src.script.engine import produce as produce_script
 from src.subtitles.engine import produce as produce_subtitles
-from src.subtitles.package import json_bytes
+from src.subtitles.package import json_bytes, validate_package as validate_subtitles
 from src.video.manifest import ProductionError
 from src.video.render import run_tool, tool_path
 
@@ -265,6 +265,143 @@ class QAMedia(QAFixture):
         selected["references"]["subtitles"] = subtitles.parent.name
         film = self.report(qa, "film").with_name("film.mp4")
         return selected, directory / "video.json", film, subtitles.parent
+
+    def short_film(self, film):
+        short = film.with_name("short.mp4")
+        run_tool(tool_path("ffmpeg"), [
+            "-v", "error", "-nostdin", "-protocol_whitelist", "file",
+            "-i", str(film), "-t", "1.066667", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-brand", "mp42", str(short),
+        ], film.parent, timeout=30, restricted_env=True)
+        shutil.copyfile(short, film)
+        probe = inspect_film(tool_path("ffprobe"), film)
+        video = next(stream for stream in probe["streams"] if stream["codec_type"] == "video")
+        self.assertEqual((probe["format"]["duration"], video["nb_frames"]), ("1.066667", "32"))
+        return probe
+
+    def test_shared_assembly_denial_preserves_independent_film_subtitle_timelines(self):
+        directory, qa, _ = demo.prepare(self.workspace, "en")
+        selected = self.select(qa, "graphics", "film", "subtitles")
+        assembly = directory / "video.json"
+        report, original = self.altered_report(selected, "film")
+        film = report.with_name("film.mp4")
+        subtitle_id = selected["references"]["subtitles"]
+        subtitle_report = self.workspace / "output" / "subtitles" / subtitle_id / "technical-report.json"
+        self.assertEqual(demo.read(subtitle_report)["total_frames"], 90)
+
+        with self.deny_read(assembly):
+            with self.assertRaises(ResearchError):
+                validate_subtitles(self.workspace, subtitle_id)
+            code, path, _ = self.run_qa_cli(self.save(selected, "denied-assembly-matching.json"))
+            self.assertEqual(code, 3)
+            self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, PASS))
+            self.assertNotIn("SUBTITLE_DEPENDENCIES_CURRENT", self.codes(path, PASS))
+            engine.validate_package(self.workspace, path.parent.name)
+        with self.assertRaises(engine.StalePackage):
+            engine.validate_package(self.workspace, path.parent.name)
+        validate_subtitles(self.workspace, subtitle_id)
+
+        probe = self.short_film(film)
+        for claimed in (90, 32):
+            if claimed == 32:
+                original["scenes"][0]["frames"] = claimed
+                original["expected"].update(frames=claimed, duration_seconds=claimed / 30)
+                original["probe"] = probe
+                report.write_bytes(json_bytes(original))
+            for required in (True, False):
+                with self.subTest(claimed=claimed, required=required):
+                    selected["required_components"] = ["graphics", "film", "subtitles"] if required else ["graphics"]
+                    with self.deny_read(assembly):
+                        code, path, _ = self.run_qa_cli(self.save(selected, f"shared-{claimed}-{required}.json"))
+                    self.assertEqual(code, 2)
+                    findings = demo.read(path.with_name(engine.FINDINGS))["findings"]
+                    measured, = (item for item in findings if item["code"] == "FILM_SUBTITLE_TIMELINE")
+                    self.assertEqual((measured["status"], measured["required"]), (FAIL, required))
+                    self.assertIn("SUBTITLE_FILES_AND_WAV_SHA256", self.codes(path, PASS))
+                    self.assertIn("COMPONENT_CHECK_UNAVAILABLE", self.codes(path, NOT_CHECKED))
+                    self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE",
+                                  self.codes(path, FAIL if claimed == 32 else NOT_CHECKED))
+                    self.assertIn("FILM_STREAMS_AND_DURATION", self.codes(path, FAIL if claimed == 90 else PASS))
+
+    def test_separate_assemblies_distinguish_missing_wav_and_mp4_evidence(self):
+        directory, qa, _ = demo.prepare(self.workspace, "en")
+        selected = self.select(qa, "graphics", "film", "subtitles")
+        film_assembly = directory / "video.json"
+        subtitle_assembly = self.root / self.save(demo.read(film_assembly), "separate-assembly.json")
+        manifest = demo.read(directory / "subtitles.json")
+        manifest["video_manifest"] = subtitle_assembly.relative_to(self.root).as_posix()
+        subtitle_index = produce_subtitles(self.workspace, self.save(manifest, "separate-subtitles.json"))
+        selected["references"]["subtitles"] = subtitle_index.parent.name
+        wav = self.root / manifest["scenes"][0]["audio"]["path"]
+        film = self.report(selected, "film").with_name("film.mp4")
+
+        for label, denied, expected, subtitle_verified, current in (
+            ("available", (), PASS, True, True),
+            ("film-assembly", (film_assembly,), PASS, True, True),
+            ("subtitle-assembly", (subtitle_assembly,), PASS, True, False),
+            ("wav", (wav,), NOT_CHECKED, False, False),
+            ("mp4", (film,), NOT_CHECKED, True, True),
+            ("assembly-and-wav", (subtitle_assembly, wav), NOT_CHECKED, False, False),
+            ("assembly-and-mp4", (subtitle_assembly, film), NOT_CHECKED, True, False),
+            ("both", (film_assembly, subtitle_assembly, wav, film), NOT_CHECKED, False, False),
+        ):
+            with self.subTest(access=label):
+                with self.deny_read(*denied):
+                    path = self.qa(selected, f"separate-{label}.json")
+                self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, expected))
+                passes = self.codes(path, PASS)
+                self.assertEqual("SUBTITLE_FILES_AND_WAV_SHA256" in passes, subtitle_verified)
+                self.assertEqual("SUBTITLE_DEPENDENCIES_CURRENT" in passes, current)
+                if film_assembly not in denied and subtitle_verified:
+                    self.assertIn("SUBTITLE_ASSEMBLY_RUN", self.codes(path, FAIL))
+                if not subtitle_verified:
+                    findings = demo.read(path.with_name(engine.FINDINGS))["findings"]
+                    measured, = (item for item in findings if item["code"] == "FILM_SUBTITLE_TIMELINE")
+                    self.assertIn("source WAVs", measured["description"])
+
+    def test_denied_assembly_cannot_make_mutated_subtitle_artifacts_trustworthy(self):
+        directory, qa, _ = demo.prepare(self.workspace, "en")
+        selected = self.select(qa, "graphics", "film", "subtitles")
+        assembly = directory / "video.json"
+        manifest = demo.read(directory / "subtitles.json")
+        wav = self.root / manifest["scenes"][0]["audio"]["path"]
+        subtitle_id = selected["references"]["subtitles"]
+        out = self.workspace / "output" / "subtitles" / subtitle_id
+        index = out / "subtitle-package.json"
+        report = out / "technical-report.json"
+        cue_index = out / "subtitle-index.json"
+        original_index, original_report = index.read_bytes(), report.read_bytes()
+        original_cues, original_wav = cue_index.read_bytes(), wav.read_bytes()
+        selected["required_components"] = ["graphics"]
+        for label in ("broken-index", "artifact-digest", "forged-report", "forged-cues", "wav-digest"):
+            with self.subTest(mutation=label):
+                index.write_bytes(original_index)
+                report.write_bytes(original_report)
+                cue_index.write_bytes(original_cues)
+                wav.write_bytes(original_wav)
+                if label == "broken-index":
+                    index.write_bytes(b"{")
+                elif label == "artifact-digest":
+                    report.write_bytes(original_report + b" ")
+                elif label == "wav-digest":
+                    wav.write_bytes(original_wav[:-1] + bytes([original_wav[-1] ^ 1]))
+                else:
+                    target = report if label == "forged-report" else cue_index
+                    changed = demo.read(target)
+                    if target == report:
+                        changed["total_frames"] = 32
+                    else:
+                        changed["cues"][0]["end_ms"] = 950
+                    target.write_bytes(json_bytes(changed))
+                    forged = demo.read(index)
+                    forged["artifacts"][target.name] = sha256(target.read_bytes()).hexdigest()
+                    index.write_bytes(json_bytes(forged))
+                with self.deny_read(assembly):
+                    code, path, _ = self.run_qa_cli(self.save(selected, f"mutated-{label}.json"))
+                self.assertEqual(code, 2)
+                self.assertIn("COMPONENT_INVALID", self.codes(path, FAIL))
+                self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, NOT_CHECKED))
+                self.assertNotIn("SUBTITLE_FILES_AND_WAV_SHA256", self.codes(path, PASS))
 
     def test_subtitle_timeline_uses_actual_shorter_and_longer_mp4(self):
         selected, _, film, subtitles = self.standalone_timeline()
@@ -726,11 +863,23 @@ class QAMedia(QAFixture):
         self.assertEqual(index["technical_status"], PASS)
         self.assertTrue(index["full_scope_checked"])
         self.assertFalse(index["production_handoff_allowed"])
-        self.assertEqual(demo.read(path.with_name(engine.REVIEW))["status"], "pending_manual_review")
+        review = demo.read(path.with_name(engine.REVIEW))
+        self.assertEqual(review["status"], "pending_manual_review")
+        for key in ("upstream_script_handoff", "upstream_subtitle_handoff"):
+            self.assertEqual(review[key], "blocked_pending_script_review")
         self.assertIn("FILM_DECODED", self.codes(path, PASS))
         self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, PASS))
         self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(path, PASS))
         self.assertTrue({"ASSEMBLY_AUDIO", "ASSEMBLY_GRAPHICS", "FILM_ASSEMBLY_RUN"} <= self.codes(path, PASS))
+        with self.deny_read(directory / "video.json"):
+            denied = self.qa(qa, "full-denied-assembly.json")
+        self.assertEqual(self.status(denied), NOT_CHECKED)
+        self.assertFalse(demo.read(denied)["full_scope_checked"])
+        self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(denied, PASS))
+        self.assertNotIn("SUBTITLE_DEPENDENCIES_CURRENT", self.codes(denied, PASS))
+        review = demo.read(denied.with_name(engine.REVIEW))
+        self.assertEqual(review["upstream_script_handoff"], "blocked_pending_script_review")
+        self.assertIsNone(review["upstream_subtitle_handoff"])
         _, foreign, _ = demo.prepare(self.workspace, "en", film=False)
         different = deepcopy(qa)
         different["references"]["audio"] = foreign["references"]["audio"]
