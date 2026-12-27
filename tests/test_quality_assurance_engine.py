@@ -9,6 +9,7 @@ from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
+from struct import pack
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -229,6 +230,16 @@ class QAContracts(QAFixture):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "local multimedia tools required")
 class QAMedia(QAFixture):
+    def deny_read(self, *targets):
+        open_file = Path.open
+
+        def guarded(path, *args, **kwargs):
+            if path in targets:
+                raise PermissionError("synthetic 027E access denial")
+            return open_file(path, *args, **kwargs)
+
+        return patch.object(Path, "open", guarded)
+
     def select(self, qa, *components):
         selected = deepcopy(qa)
         selected["references"] = {key: qa["references"][key] for key in components}
@@ -243,6 +254,250 @@ class QAMedia(QAFixture):
         original = report.read_bytes()
         self.addCleanup(report.write_bytes, original)
         return report, json.loads(original)
+
+    def standalone_timeline(self):
+        directory, qa, _ = demo.prepare(self.workspace, "en")
+        selected = self.select(qa, "film", "subtitles")
+        captions = demo.read(directory / "subtitles.json")
+        captions["video_manifest"] = None
+        subtitle_name = self.save(captions, "timeline-subtitles.json")
+        subtitles = produce_subtitles(self.workspace, subtitle_name)
+        selected["references"]["subtitles"] = subtitles.parent.name
+        film = self.report(qa, "film").with_name("film.mp4")
+        return selected, directory / "video.json", film, subtitles.parent
+
+    def test_subtitle_timeline_uses_actual_shorter_and_longer_mp4(self):
+        selected, _, film, subtitles = self.standalone_timeline()
+        report = demo.read(subtitles / "technical-report.json")
+        last_cue = demo.read(subtitles / "subtitle-index.json")["cues"][-1]
+        self.assertEqual((report["total_frames"], report["fps"]), (90, 30))
+        self.assertLess(last_cue["end_ms"], 3000)
+        correct = self.qa(selected, "timeline-original.json")
+        self.assertEqual(self.status(correct), PASS)
+        self.assertTrue({"FILM_SUBTITLE_TIMELINE", "FILM_SUBTITLE_DECLARED_TIMELINE"}
+                        <= self.codes(correct, PASS))
+
+        source = film.with_name("original.mp4")
+        shutil.copyfile(film, source)
+        selected["required_components"].remove("film")
+        for label, duration, loop in (("shorter", "1", "0"), ("longer", "4", "1")):
+            with self.subTest(length=label):
+                rendered = film.with_name(f"{label}.mp4")
+                run_tool(tool_path("ffmpeg"), [
+                    "-v", "error", "-nostdin", "-protocol_whitelist", "file",
+                    "-stream_loop", loop, "-i", str(source), "-t", duration,
+                    "-c", "copy", "-brand", "mp42", str(rendered),
+                ], film.parent, timeout=30, restricted_env=True)
+                shutil.copyfile(rendered, film)
+                result = self.qa(selected, f"timeline-{label}.json")
+                self.assertEqual(self.status(result), FAIL)
+                self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(result, PASS))
+                self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(result, FAIL))
+
+    def test_subtitle_timeline_handles_independent_source_access(self):
+        selected, assembly, film, _ = self.standalone_timeline()
+        cases = (
+            ("mp4", (film,), True, PASS, NOT_CHECKED, 3),
+            ("manifest", (assembly,), True, NOT_CHECKED, PASS, 3),
+            ("both-required", (film, assembly), True, NOT_CHECKED, NOT_CHECKED, 3),
+            ("both-optional", (film, assembly), False, NOT_CHECKED, NOT_CHECKED, 0),
+        )
+        for label, denied, film_required, declared, measured, expected in cases:
+            with self.subTest(access=label):
+                qa = deepcopy(selected)
+                if assembly in denied:
+                    qa["criteria"].pop("png_sha256")
+                if not film_required:
+                    qa["required_components"].remove("film")
+                with self.deny_read(*denied):
+                    code, path, _ = self.run_qa_cli(self.save(qa, f"timeline-{label}.json"))
+                self.assertEqual(code, expected)
+                self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(path, declared))
+                findings = demo.read(path.with_name(engine.FINDINGS))["findings"]
+                timeline, = (item for item in findings if item["code"] == "FILM_SUBTITLE_TIMELINE")
+                self.assertEqual((timeline["status"], timeline["required"]), (measured, film_required))
+
+    def test_subtitle_timeline_reports_probe_gaps_separately_from_declared_conflicts(self):
+        selected, _, _, _ = self.standalone_timeline()
+        report, original = self.altered_report(selected, "film")
+        partial = deepcopy(original["probe"])
+        next(s for s in partial["streams"] if s["codec_type"] == "video").pop("duration")
+        with patch("src.qa.checks.inspect_film", return_value=partial):
+            code, path, _ = self.run_qa_cli(self.save(selected, "timeline-partial-probe.json"))
+        self.assertEqual(code, 3)
+        self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, NOT_CHECKED))
+        self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(path, PASS))
+
+        with patch("src.qa.checks.inspect_film", side_effect=MediaToolUnavailable("timeout")):
+            code, path, _ = self.run_qa_cli(self.save(selected, "timeline-timeout.json"))
+        self.assertEqual(code, 3)
+        self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, NOT_CHECKED))
+
+        original["scenes"][0]["frames"] = 89
+        original["expected"].update(frames=89, duration_seconds=89 / 30)
+        original["probe"]["format"]["duration"] = "2.966667"
+        for stream in original["probe"]["streams"]:
+            stream["duration"] = "2.966667"
+            if stream["codec_type"] == "video":
+                stream["nb_frames"] = "89"
+        report.write_bytes(json_bytes(original))
+        selected["required_components"].remove("film")
+        with patch("src.qa.checks.inspect_film", side_effect=MediaToolUnavailable("timeout")):
+            code, path, _ = self.run_qa_cli(self.save(selected, "timeline-declared-conflict.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(path, FAIL))
+        self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, NOT_CHECKED))
+
+    def test_measured_subtitle_timeline_uses_one_frame_duration_tolerance(self):
+        selected, _, _, _ = self.standalone_timeline()
+        baseline = demo.read(self.report(selected, "film"))["probe"]
+        scenarios = (
+            ("format", "duration", "91/30", PASS),
+            ("video", "duration", "89/30", PASS),
+            ("format", "duration", "3.033334", FAIL),
+            ("video", "duration", "2.966666", FAIL),
+            ("video", "nb_frames", "89", FAIL),
+            ("video", "avg_frame_rate", "25/1", FAIL),
+        )
+        for index, (section, field, value, expected) in enumerate(scenarios):
+            with self.subTest(section=section, field=field, value=value):
+                probe = deepcopy(baseline)
+                target = (probe["format"] if section == "format"
+                          else next(s for s in probe["streams"] if s["codec_type"] == "video"))
+                target[field] = value
+                with patch("src.qa.checks.inspect_film", return_value=probe):
+                    result = self.qa(selected, f"timeline-boundary-{index}.json")
+                self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(result, expected))
+                self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(result, PASS))
+
+    def test_assembly_links_survive_unreadable_sources(self):
+        directory, qa, png = demo.prepare(self.workspace, "en")
+        _, foreign, _ = demo.prepare(self.workspace, "en", film=False)
+        wav = self.root / demo.read(directory / "video.json")["scenes"][0]["audio"]["path"]
+        scenarios = (
+            ("audio", wav, False, False, True, 2),
+            ("audio", wav, True, False, True, 2),
+            ("audio", wav, True, True, True, 2),
+            ("graphics", png, False, False, True, 2),
+            ("graphics", png, True, True, True, 2),
+            ("graphics", wav, False, False, False, 0),
+            ("graphics", wav, True, False, False, 3),
+        )
+        for index, (package, denied, required, explicit, mixed, expected) in enumerate(scenarios):
+            with self.subTest(package=package, required=required, explicit=explicit, mixed=mixed):
+                selected = self.select(qa, package, "film")
+                if not required:
+                    selected["required_components"].remove("film")
+                if explicit:
+                    selected["references"]["video_manifest"] = qa["references"]["video_manifest"]
+                if mixed:
+                    selected["references"][package] = foreign["references"][package]
+                if package == "graphics" and mixed:
+                    selected["criteria"]["png_sha256"] = foreign["criteria"]["png_sha256"]
+                with self.deny_read(denied):
+                    code, path, _ = self.run_qa_cli(self.save(selected, f"source-link-{index}.json"))
+                self.assertEqual(code, expected)
+                self.assertIn(f"ASSEMBLY_{package.upper()}", self.codes(path, FAIL if mixed else PASS))
+                findings = demo.read(path.with_name(engine.FINDINGS))["findings"]
+                if code == 0:
+                    self.assertTrue(any(finding["component"] == "film" and finding["status"] == NOT_CHECKED
+                                        and not finding["required"] for finding in findings))
+                self.assertIn("COMPONENT_CHECK_UNAVAILABLE", self.codes(path, NOT_CHECKED))
+                self.assertIn("FILM_DECODED", self.codes(path, PASS))
+
+    def test_unsafe_assembly_path_is_not_trusted_for_links(self):
+        directory, qa, _ = demo.prepare(self.workspace, "en")
+        selected = self.select(qa, "audio", "film")
+        video = directory / "video.json"
+        manifest = demo.read(video)
+        manifest["scenes"][0]["audio"]["path"] = "../disallowed.wav"
+        video.write_bytes(json_bytes(manifest))
+        invalid_manifest = self.qa(selected, "invalid-assembly-path.json")
+        self.assertIn("COMPONENT_INVALID", self.codes(invalid_manifest, FAIL))
+        self.assertNotIn("ASSEMBLY_AUDIO", self.codes(invalid_manifest, PASS))
+        self.assertIn("FILM_DECODED", self.codes(invalid_manifest, PASS))
+
+        report, contents = self.altered_report(qa, "film")
+        contents["scenes"][0]["audio"]["path"] = "../disallowed.wav"
+        report.write_bytes(json_bytes(contents))
+        path = self.qa(selected)
+        self.assertEqual(self.status(path), FAIL)
+        self.assertIn("COMPONENT_INVALID", self.codes(path, FAIL))
+        self.assertNotIn("ASSEMBLY_AUDIO", self.codes(path, PASS))
+        self.assertNotIn("FILM_DECODED", self.codes(path, PASS))
+
+    def test_film_report_and_mp4_checks_survive_unreadable_sources(self):
+        directory, qa, png = demo.prepare(self.workspace, "en")
+        selected = self.select(qa, "film")
+        wav = self.root / demo.read(directory / "video.json")["scenes"][0]["audio"]["path"]
+        previous = self.qa(selected, "film-before-access-error.json")
+        previous_bytes = {p.name: p.read_bytes() for p in previous.parent.iterdir()}
+        report, original = self.altered_report(qa, "film")
+        scenarios = ((wav, False, True), (wav, True, True), (png, True, True), (png, True, False))
+        for index, (denied, wrong_width, usable_probe) in enumerate(scenarios):
+            with self.subTest(asset=denied.suffix, wrong_width=wrong_width, usable_probe=usable_probe):
+                contents = deepcopy(original)
+                if wrong_width:
+                    next(s for s in contents["probe"]["streams"] if s["codec_type"] == "video")["width"] = 640
+                report.write_bytes(json_bytes(contents))
+                name = self.save(selected, f"film-source-{index}.json")
+                with self.deny_read(denied):
+                    if usable_probe:
+                        code, path, _ = self.run_qa_cli(name)
+                    else:
+                        with patch("src.qa.checks.inspect_film", return_value={"format": {}, "streams": [{}]}):
+                            code, path, _ = self.run_qa_cli(name)
+                self.assertEqual(code, 2 if wrong_width else 3)
+                self.assertIn("FILM_REPORT_PROBE", self.codes(path, FAIL if wrong_width else PASS))
+                self.assertIn("COMPONENT_CHECK_UNAVAILABLE", self.codes(path, NOT_CHECKED))
+                self.assertEqual("FILM_DECODED" in self.codes(path, PASS), usable_probe)
+                self.assertEqual({p.name: p.read_bytes() for p in previous.parent.iterdir()}, previous_bytes)
+
+    def test_pcm_duration_is_checked_independently_of_tools_and_archive(self):
+        directory, qa, _ = demo.prepare(self.workspace, "en", film=False)
+        selected = self.select(qa, "audio")
+        selected["criteria"].pop("png_sha256")
+        report, original = self.altered_report(qa, "audio")
+        wav = self.root / demo.read(directory / "video.json")["scenes"][0]["audio"]["path"]
+        archive = report.with_name(wav.name)
+        cases = (
+            (9999, False, 2), (9999, True, 2), (3, True, 3),
+            ("3", True, 2), (True, True, 2),
+            (3.000020833333333, True, 3), (3.000020833333334, True, 2),
+        )
+        for index, (duration, timeout, expected) in enumerate(cases):
+            with self.subTest(duration=duration, timeout=timeout):
+                contents = deepcopy(original)
+                contents["scenes"][0]["duration_seconds"] = duration
+                report.write_bytes(json_bytes(contents))
+                name = self.save(selected, f"pcm-duration-{index}.json")
+                if timeout:
+                    with patch("src.qa.checks.verify_audio", side_effect=MediaToolUnavailable("timeout")):
+                        code, path, _ = self.run_qa_cli(name)
+                    self.assertIn("COMPONENT_CHECK_UNAVAILABLE", self.codes(path, NOT_CHECKED))
+                    self.assertNotIn("WAV_PCM_AND_LOUDNESS", self.codes(path, PASS))
+                else:
+                    code, path, _ = self.run_qa_cli(name)
+                    self.assertIn("WAV_PCM_AND_LOUDNESS", self.codes(path, PASS))
+                self.assertEqual(code, expected)
+                self.assertIn("AUDIO_REPORT_PCM_DURATION", self.codes(path, FAIL if expected == 2 else PASS))
+        with self.deny_read(archive):
+            failure = self.qa(selected, "pcm-bad-duration-with-unreadable-archive.json")
+        self.assertIn("AUDIO_REPORT_PCM_DURATION", self.codes(failure, FAIL))
+        self.assertIn("COMPONENT_CHECK_UNAVAILABLE", self.codes(failure, NOT_CHECKED))
+
+        report.write_bytes(json_bytes(original))
+        with wave.open(str(wav), "rb") as stream:
+            samples = stream.readframes(stream.getnframes())
+        guid = bytes.fromhex("0100000000001000800000aa00389b71")
+        fmt = pack("<HHIIHHHHI", 0xFFFE, 1, 48000, 96000, 2, 16, 22, 16, 4) + guid
+        chunks = b"fmt " + pack("<I", len(fmt)) + fmt + b"data" + pack("<I", len(samples)) + samples
+        extensible = b"RIFF" + pack("<I", 4 + len(chunks)) + b"WAVE" + chunks
+        for target in (wav, archive):
+            target.write_bytes(extensible)
+        path = self.qa(selected, "extensible-pcm.json")
+        self.assertEqual(self.status(path), PASS)
+        self.assertTrue({"AUDIO_REPORT_PCM_DURATION", "WAV_PCM_AND_LOUDNESS"} <= self.codes(path, PASS))
 
     def test_partial_implicit_and_explicit_assembly_reject_foreign_packages(self):
         _, qa, _ = demo.prepare(self.workspace, "en")
@@ -474,6 +729,7 @@ class QAMedia(QAFixture):
         self.assertEqual(demo.read(path.with_name(engine.REVIEW))["status"], "pending_manual_review")
         self.assertIn("FILM_DECODED", self.codes(path, PASS))
         self.assertIn("FILM_SUBTITLE_TIMELINE", self.codes(path, PASS))
+        self.assertIn("FILM_SUBTITLE_DECLARED_TIMELINE", self.codes(path, PASS))
         self.assertTrue({"ASSEMBLY_AUDIO", "ASSEMBLY_GRAPHICS", "FILM_ASSEMBLY_RUN"} <= self.codes(path, PASS))
         _, foreign, _ = demo.prepare(self.workspace, "en", film=False)
         different = deepcopy(qa)
@@ -481,6 +737,12 @@ class QAMedia(QAFixture):
         mixed = self.qa(different, "full-foreign-audio.json")
         self.assertEqual(self.status(mixed), FAIL)
         self.assertIn("ASSEMBLY_AUDIO", self.codes(mixed, FAIL))
+        wav = self.root / demo.read(directory / "video.json")["scenes"][0]["audio"]["path"]
+        with self.deny_read(wav):
+            blocked = self.qa(different, "full-foreign-audio-unreadable.json")
+        self.assertEqual(self.status(blocked), FAIL)
+        self.assertIn("ASSEMBLY_AUDIO", self.codes(blocked, FAIL))
+        self.assertIn("COMPONENT_CHECK_UNAVAILABLE", self.codes(blocked, NOT_CHECKED))
         qa["criteria"].pop("png_sha256")
         incomplete = self.qa(qa, "full-without-reference.json")
         self.assertEqual(self.status(incomplete), NOT_CHECKED)

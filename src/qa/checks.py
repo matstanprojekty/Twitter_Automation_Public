@@ -3,6 +3,8 @@
 import io
 import warnings
 import wave
+from collections.abc import Iterator
+from contextlib import contextmanager
 from fractions import Fraction
 from pathlib import Path
 
@@ -12,14 +14,15 @@ from ..audio.quality import LUFS_TOLERANCE, MAX_PEAK_DBTP, MIN_DURATION, verify 
 from ..graphics.manifest import sources as validate_graphic_sources, text as graphic_text
 from ..media_process import MediaToolUnavailable, probe_document
 from ..research import package as research
+from ..research.providers import local_parts
 from ..research.validation import ResearchError, identifier, items, record, unique
 from ..script import package as script
 from ..script.manifest import validate_manifest as validate_script_manifest
 from ..subtitles import package as subtitles
-from ..subtitles.manifest import MAX_SCENES, load_manifest as load_subtitles, narration
+from ..subtitles.manifest import MAX_SCENE_MS, MAX_SCENES, integer, load_manifest as load_subtitles, narration
 from ..subtitles.sources import audio_locale, wav_metadata
 from ..video.manifest import (
-    FPS, HEIGHT, SAMPLE_RATE, WIDTH, ProductionError, load_manifest as load_video, required_text,
+    FPS, HEIGHT, LANGUAGE_TAG, SAMPLE_RATE, WIDTH, ProductionError, required_text,
 )
 from ..video.render import run_tool, tool_path as tool
 from .evidence import DependencyAccessDenied, Evidence, UnstableInputs
@@ -34,6 +37,7 @@ MISMATCH = "Compare the selected references and correct the source package."
 REBUILD = "Inspect the source engine locally and supply its complete, valid output."
 LIMITATION = "Review the evidence manually or supply the missing evidence."
 NONE = "No technical action required."
+ASSEMBLY_ASSETS = (("image", ".png"), ("audio", ".wav"))
 
 
 class ToolsUnavailable(Exception):
@@ -86,6 +90,18 @@ def asset_reference(value: object, field: str) -> dict:
 def scene_assets(scenes: list[dict], asset: str) -> list:
     return [(scene["id"], {key: scene[asset][key] for key in ("path", "provenance")})
             for scene in scenes]
+
+
+def assembly_entries(value: object, *, report: bool = False) -> list[dict]:
+    entries = scene_entries(value)
+    for entry in entries:
+        record(entry, "assembly_scene", "id image audio frames" if report else "id image audio")
+        for key, suffix in ASSEMBLY_ASSETS:
+            asset = asset_reference(entry[key], key)
+            local_parts(asset["path"], suffix, key)
+        if report:
+            integer(entry["frames"], "frames", 1, (MAX_SCENE_MS * FPS + 999) // 1000)
+    return entries
 
 
 def inspect_film(ffprobe: str, path: Path) -> dict:
@@ -147,6 +163,29 @@ class Audit:
     def unavailable(self, component: str, description: str) -> None:
         self.gap(component, "COMPONENT_CHECK_UNAVAILABLE", description,
                  required=component in self.manifest["required_components"])
+
+    @contextmanager
+    def check(self, component: str, label: str = "", *, images: bool = False) -> Iterator[None]:
+        prefix = f"{label}. " if label else ""
+        try:
+            yield
+        except UnstableInputs:
+            raise
+        except MediaToolUnavailable as exc:
+            self.unavailable(component, prefix + exc.descriptions[exc.reason])
+        except (DependencyAccessDenied, ToolsUnavailable, OSError) as exc:
+            if images:
+                self.image_checks_unavailable = True
+            description = ("The OS denied access to a QA dependency."
+                           if isinstance(exc, (DependencyAccessDenied, PermissionError))
+                           else "A local check could not run.")
+            self.unavailable(component, prefix + description)
+        except (ProductionError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+            required = component in self.manifest["required_components"]
+            self.add(component, "COMPONENT_INVALID", FAIL,
+                     prefix + "A dependency was missing, invalid or inconsistent.", REBUILD, required=required)
+            self.gap(component, "COMPONENT_CHECKS_SKIPPED",
+                     "The invalid dependency prevented further checks.", required=required)
 
     def identity(self, component: str, *, project_id: str | None = None,
                  language: str | None = None, scenes: list | None = None,
@@ -278,7 +317,8 @@ class Audit:
             research.require_match(image["path"], f"graphics/{run_id}/{entry['id']}.png", "image.path")
         self.components["graphics"] = entries
         for entry in entries:
-            self.png(entry["image"]["path"], "graphics", entry["id"])
+            with self.check("graphics", "Graphic PNG", images=True):
+                self.png(entry["image"]["path"], "graphics", entry["id"])
         return entries
 
     def wav(self, name: str) -> tuple[bytes, int, int]:
@@ -341,77 +381,93 @@ class Audit:
         linked_audio = {"entries": entries, "manifest": manifest, "index": index_name}
         self.components["audio"] = linked_audio
         for entry, detail in zip(entries, details, strict=True):
-            scene = entry["id"]
-            filename = f"scene-{scene}.wav"
-            name = entry["audio"]["path"]
-            data, samples, rate = self.wav(name)
-            archived = self.evidence.read(f"output/{run_id}/{filename}", ".wav")
-            self.test("audio", "WAV_ARCHIVED_COPY", data == archived,
-                      "Assembly WAV compared byte-for-byte with archived output.", scene=scene)
-            with wave.open(io.BytesIO(data), "rb") as wav:
-                valid = (rate == SAMPLE_RATE and wav.getsampwidth() == 2 and wav.getnchannels() == 1
-                         and samples / rate >= MIN_DURATION)
-            if not valid:
-                self.test("audio", "WAV_PCM", False, "WAV PCM checked against Audio Engine parameters.", scene=scene)
-                continue
-            duration = Fraction(samples, rate)
-            tolerances = {
-                "duration_seconds": SAMPLE_TOLERANCE, "integrated_lufs": Fraction(1, 10),
-                "true_peak_dbtp": Fraction(1, 10),
-            }
-            stored = {key: number(detail[key]) if type(detail.get(key)) in (int, float) else None
-                      for key in tolerances}
-            report_valid = (detail.get("decoded") is True
-                            and wav_probe_matches(detail.get("probe"), duration)
-                            and None not in stored.values())
-            description = "Stored WAV probe and audio measurements compared with the current WAV."
-            if not report_valid:
-                self.test("audio", "AUDIO_REPORT_METADATA", False, description, scene=scene)
-            fresh = {}
-            verify_audio(tool("ffmpeg"), tool("ffprobe"), self.workspace / "input" / name, fresh,
-                         restricted_env=True)
-            if not wav_probe_matches(fresh["probe"], duration):
-                raise MediaToolUnavailable("response")
-            self.test("audio", "WAV_PCM_AND_LOUDNESS", True,
-                      "Current WAV decoded and checked with Audio Engine acceptance rules.", scene=scene)
-            if report_valid:
-                self.test("audio", "AUDIO_REPORT_METADATA",
-                          wav_probe_matches(detail["probe"], duration, current=fresh["probe"]) and all(
-                              abs(stored[key] - number(fresh[key])) <= tolerance
-                              for key, tolerance in tolerances.items()
-                          ), description, scene=scene)
+            with self.check("audio"):
+                self.check_audio_scene(run_id, entry, detail)
         self.gap("audio", "AUDIO_HISTORICAL_NORMALIZATION_UNVERIFIED",
                  "Audio Engine v1 does not bind its normalization report to a historical WAV digest.")
         return linked_audio
 
-    def video_dependencies(self, name: str) -> list[dict]:
+    def check_audio_scene(self, run_id: str, entry: dict, detail: dict) -> None:
+        scene = entry["id"]
+        filename = f"scene-{scene}.wav"
+        name = entry["audio"]["path"]
+        data, samples, rate = self.wav(name)
+        with self.check("audio", "Archived WAV copy"):
+            archived = self.evidence.read(f"output/{run_id}/{filename}", ".wav")
+            self.test("audio", "WAV_ARCHIVED_COPY", data == archived,
+                      "Assembly WAV compared byte-for-byte with archived output.", scene=scene)
+        duration = Fraction(samples, rate)
+        tolerances = {
+            "duration_seconds": SAMPLE_TOLERANCE, "integrated_lufs": Fraction(1, 10),
+            "true_peak_dbtp": Fraction(1, 10),
+        }
+        stored = {key: number(detail[key]) if type(detail.get(key)) in (int, float) else None
+                  for key in tolerances}
+        stored_duration = stored["duration_seconds"]
+        duration_matches = (stored_duration is not None and stored_duration > 0
+                            and abs(stored_duration - duration) <= SAMPLE_TOLERANCE)
+        self.test("audio", "AUDIO_REPORT_PCM_DURATION", duration_matches,
+                  "Reported duration compared with the exact PCM sample count and rate.", scene=scene)
+        report_valid = (duration_matches and detail.get("decoded") is True
+                        and wav_probe_matches(detail.get("probe"), duration)
+                        and None not in stored.values())
+        description = "Stored WAV probe and audio measurements compared with the current WAV."
+        if not report_valid:
+            self.test("audio", "AUDIO_REPORT_METADATA", False, description, scene=scene)
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            valid = (rate == SAMPLE_RATE and wav.getsampwidth() == 2 and wav.getnchannels() == 1
+                     and duration >= Fraction(str(MIN_DURATION)))
+        if not valid:
+            self.test("audio", "WAV_PCM", False, "WAV PCM checked against Audio Engine parameters.", scene=scene)
+            return
+        fresh = {}
+        verify_audio(tool("ffmpeg"), tool("ffprobe"), self.workspace / "input" / name, fresh,
+                     restricted_env=True)
+        if not wav_probe_matches(fresh["probe"], duration):
+            raise MediaToolUnavailable("response")
+        self.test("audio", "WAV_PCM_AND_LOUDNESS", True,
+                  "Current WAV decoded and checked with Audio Engine acceptance rules.", scene=scene)
+        if report_valid:
+            self.test("audio", "AUDIO_REPORT_METADATA",
+                      wav_probe_matches(detail["probe"], duration, current=fresh["probe"]) and all(
+                          abs(stored[key] - number(fresh[key])) <= tolerance
+                          for key, tolerance in tolerances.items()
+                      ), description, scene=scene)
+
+    def assembly_references(self, name: str) -> dict:
         data = self.evidence.json(f"input/{name}")
         record(data, "video_manifest", "schema_version project_id title language video scenes")
-        record(data["video"], "video", "width height fps")
-        entries = scene_entries(data["scenes"])
-        for entry in entries:
-            record(entry, "video_scene", "id image audio")
-            for key, suffix in (("image", ".png"), ("audio", ".wav")):
-                asset = asset_reference(entry[key], key)
-                self.evidence.read(f"input/{asset['path']}", suffix)
-        return entries
+        integer(data["schema_version"], "video.schema_version", 1, 1)
+        metadata = project({"id": data["project_id"], "title": data["title"], "language": data["language"]})
+        if not LANGUAGE_TAG.fullmatch(metadata["language"]):
+            raise ResearchError("Invalid assembly language tag")
+        research.require_match(data["video"], {"width": WIDTH, "height": HEIGHT, "fps": FPS}, "video")
+        return {"name": name, "entries": assembly_entries(data["scenes"]), "project": metadata, "frames": {}}
 
-    def assembly(self, name: str, component: str) -> dict:
-        entries = self.video_dependencies(name)
-        media = load_video(self.workspace / "input", name)
-        if component == "video_manifest":
-            self.identity(component, project_id=media.project_id, language=media.language,
-                          scenes=[scene.scene_id for scene in media.scenes])
-        for entry, scene in zip(entries, media.scenes, strict=True):
-            self.png(entry["image"]["path"], component, scene.scene_id)
-            _, samples, rate = self.wav(entry["audio"]["path"])
-            frames = (samples * FPS + rate - 1) // rate
-            self.test(component, "WAV_FRAME_ROUNDING", frames == scene.frames,
-                      "Assembly frames compared with the PCM sample count rounded up.", scene=scene.scene_id)
-        return {"name": name, "entries": entries, "media": media}
+    def assembly_artifacts(self, component: str, assembly: dict, *, declared: dict | None = None) -> None:
+        for entry in assembly["entries"]:
+            scene = entry["id"]
+            with self.check(component, "Assembly PNG", images=True):
+                self.png(entry["image"]["path"], component, scene)
+            with self.check(component, "Assembly WAV"):
+                _, samples, rate = self.wav(entry["audio"]["path"])
+                frames = (samples * FPS + rate - 1) // rate
+                assembly["frames"][scene] = frames
+                if declared is None:
+                    self.add(component, "WAV_FRAME_ROUNDING", PASS,
+                             "Assembly scene frame count derived from verified PCM.", scene=scene)
+                else:
+                    self.test(component, "WAV_FRAME_ROUNDING", frames == declared[scene],
+                              "Reported scene frames compared with the rounded PCM sample count.", scene=scene)
 
     def video_manifest(self, name: str) -> dict:
-        return self.assembly(name, "video_manifest")
+        assembly = self.assembly_references(name)
+        metadata = assembly["project"]
+        self.identity("video_manifest", project_id=metadata["id"], language=metadata["language"],
+                      scenes=[entry["id"] for entry in assembly["entries"]])
+        self.assembly_index_links("video_manifest", assembly)
+        self.assembly_artifacts("video_manifest", assembly)
+        return assembly
 
     def subtitles(self, run_id: str) -> dict:
         prefix = f"output/subtitles/{run_id}"
@@ -428,7 +484,10 @@ class Audit:
             self.wav(scene["audio"]["path"])
         images = []
         if manifest["video_manifest"] is not None:
-            images = self.video_dependencies(manifest["video_manifest"])
+            images = self.assembly_references(manifest["video_manifest"])["entries"]
+            for entry in images:
+                for key, suffix in ASSEMBLY_ASSETS:
+                    self.evidence.read(f"input/{entry[key]['path']}", suffix)
         script_id = manifest["provenance"]["script_run_id"]
         if script_id is not None:
             self.script_dependencies(script_id)
@@ -469,53 +528,63 @@ class Audit:
         research.require_match(review.get("technical_report"), f"output/{run_id}/technical-report.json", "film.report")
         research.require_match(report.get("status"), "passed", "film.report_status")
         research.require_match(report.get("errors"), [], "film.errors")
-        entries = scene_entries(report.get("scenes"))
+        entries = assembly_entries(report.get("scenes"), report=True)
         self.identity("film", project_id=active_project["id"], language=active_project["language"],
                       scenes=[scene["id"] for scene in entries])
-        assembly = self.assembly(report["manifest"], "film")
-        media = assembly["media"]
-        research.require_match(active_project, {
-            "id": media.project_id, "title": media.title, "language": media.language,
-        }, "film.manifest.project")
-        frames = sum(scene.frames for scene in media.scenes)
-        expected = [{**entry, "frames": scene.frames}
-                    for entry, scene in zip(assembly["entries"], media.scenes, strict=True)]
-        research.require_match(entries, expected, "film.scenes")
-        research.require_match(report.get("expected"), {
-            "container": "mp4", "video_codec": "h264", "audio_codec": "aac", "width": WIDTH,
-            "height": HEIGHT, "fps": FPS, "sample_rate": SAMPLE_RATE, "audio_channels": 2,
-            "frames": frames, "duration_seconds": frames / FPS,
-        }, "film.expected")
+        declared = {scene["id"]: scene["frames"] for scene in entries}
+        frames = sum(declared.values())
+        expected_verified = False
+        with self.check("film", "Expected film metadata"):
+            research.require_match(report.get("expected"), {
+                "container": "mp4", "video_codec": "h264", "audio_codec": "aac", "width": WIDTH,
+                "height": HEIGHT, "fps": FPS, "sample_rate": SAMPLE_RATE, "audio_channels": 2,
+                "frames": frames, "duration_seconds": frames / FPS,
+            }, "film.expected")
+            expected_verified = True
         stored = film_measurements(report.get("probe"), frames)
         if not stored.passed:
             self.test("film", "FILM_REPORT_PROBE", False,
-                      "Stored MP4 probe measurements checked against the assembly.")
-        try:
+                      "Stored MP4 probe measurements checked against the declared timeline and format.")
+
+        assembly = None
+        with self.check("film", "Assembly references", images=True):
+            manifest_name = report["manifest"]
+            local_parts(manifest_name, ".json", "film.manifest")
+            if "video_manifest" in self.refs:
+                self.link("film", "FILM_ASSEMBLY_RUN", manifest_name == self.refs["video_manifest"],
+                          "Film report references the selected assembly manifest.")
+            candidate = self.assembly_references(manifest_name)
+            research.require_match(active_project, candidate["project"], "film.manifest.project")
+            references = [{key: entry[key] for key in ("id", "image", "audio")} for entry in entries]
+            research.require_match(references, candidate["entries"], "film.scenes")
+            assembly = candidate
+            explicit = self.components.get("video_manifest")
+            if not explicit or explicit["name"] != manifest_name:
+                self.assembly_index_links("film", assembly)
+        if assembly is not None:
+            self.assembly_artifacts("film", assembly, declared=declared)
+
+        current = None
+        with self.check("film", "Rendered MP4"):
             path = self.evidence.read(name, ".mp4")
-            self.check_film_streams(path, frames, stored)
+            current = film_measurements(inspect_film(tool("ffprobe"), path), frames)
+            self.check_film_streams(path, current, stored)
             self.evidence.read(name, ".mp4")
-        except UnstableInputs:
-            raise
-        except MediaToolUnavailable as exc:
-            self.unavailable("film", exc.descriptions[exc.reason])
-        except (DependencyAccessDenied, PermissionError):
-            self.unavailable("film", "The OS denied access to a QA dependency.")
-        except ProductionError:
-            self.add("film", "COMPONENT_INVALID", FAIL,
-                     "The MP4 is missing, invalid or could not be decoded.", REBUILD)
         self.gap("film", "FILM_CONTENT_ORIGIN_UNVERIFIED",
                  "Media Engine v1 has no render-time hashes proving which source bytes reached the film.")
-        return {"frames": frames, "assembly": assembly}
+        return {
+            "declared": declared, "expected_verified": expected_verified, "assembly": assembly,
+            "measured_timeline": current.timeline if current is not None else None,
+        }
 
-    def check_film_streams(self, path: Path, frames: int, stored: FilmMeasurements) -> None:
-        current = film_measurements(inspect_film(tool("ffprobe"), path), frames)
+    def check_film_streams(self, path: Path, current: FilmMeasurements, stored: FilmMeasurements) -> None:
         invalid = False in current.checks or current.video_duration is False
         if False in current.checks or None not in current.checks:
             self.test("film", "FILM_STREAMS_AND_DURATION", all(current.checks),
                       "Current MP4 streams and duration checked against the Media Engine contract.")
         if current.durations[2] is not None:
             self.test("film", "FILM_VIDEO_DURATION", current.video_duration,
-                      "Current video stream duration compared with the assembly within one frame.")
+                      "Current video stream duration compared with the declared timeline within one frame.")
         if stored.passed:
             durations_agree = all(
                 abs(saved - measured) <= FRAME_TOLERANCE
@@ -547,7 +616,6 @@ class Audit:
         captions = found.get("subtitles")
         explicit_assembly = found.get("video_manifest")
         sound = found.get("audio")
-        graphics = found.get("graphics")
         film = found.get("film")
 
         if draft and "research" in self.refs:
@@ -570,25 +638,47 @@ class Audit:
             self.link("subtitles", "SUBTITLE_AUDIO_ASSETS",
                       scene_assets(subtitle_manifest["scenes"], "audio") == scene_assets(sound["entries"], "audio"),
                       "Subtitle WAV references compared with the selected Audio run.")
-        assemblies = []
-        if explicit_assembly:
-            assemblies.append(("video_manifest", explicit_assembly))
-        if film:
-            film_assembly = film["assembly"]
-            if "video_manifest" in self.refs:
-                self.link("film", "FILM_ASSEMBLY_RUN", film_assembly["name"] == self.refs["video_manifest"],
-                          "Film report references the selected assembly manifest.")
-            if not explicit_assembly or film_assembly["name"] != explicit_assembly["name"]:
-                assemblies.append(("film", film_assembly))
-        for component, assembly in assemblies:
-            self.assembly_links(component, assembly, sound, graphics, captions)
+        if captions and explicit_assembly:
+            self.assembly_subtitle_links(explicit_assembly, captions)
         if film and captions:
-            report = captions["report"]
-            self.link("film", "FILM_SUBTITLE_TIMELINE", report["fps"] == FPS and report["total_frames"] == film["frames"],
-                      "Subtitle timeline and film compared in Media Engine frames.")
+            film_assembly = film["assembly"]
+            if film_assembly and (not explicit_assembly or film_assembly["name"] != explicit_assembly["name"]):
+                self.assembly_subtitle_links(film_assembly, captions)
+        if "film" in self.refs and "subtitles" in self.refs:
+            self.film_subtitle_timelines(film, captions)
 
-    def assembly_links(self, component: str, assembly: dict, sound: dict | None,
-                       graphics: list | None, captions: dict | None) -> None:
+    def film_subtitle_timelines(self, film: dict | None, captions: dict | None) -> None:
+        declared_match = measured_match = None
+        if film is not None and captions is not None:
+            report = captions["report"]
+            declared = list(film["declared"].items())
+            expected = [(scene["id"], scene["frame_count"]) for scene in report["scenes"]]
+            if declared != expected or report["fps"] != FPS:
+                declared_match = False
+            elif film["expected_verified"] and film["assembly"] is not None:
+                declared_match = True
+            timeline = film["measured_timeline"]
+            if timeline is not None:
+                measured_match = timeline.matches(report["total_frames"], report["fps"])
+
+        required = self.full or {"film", "subtitles"}.issubset(self.manifest["required_components"])
+        for code, result, description, unavailable in (
+            ("FILM_SUBTITLE_DECLARED_TIMELINE", declared_match,
+             "Declared film and subtitle scene timelines compared.",
+             "Declared timeline comparison requires the validated assembly and reports."),
+            ("FILM_SUBTITLE_TIMELINE", measured_match,
+             "Measured MP4 container and video timeline compared with the full subtitle timeline.",
+             "Timeline comparison requires usable current MP4 measurements and a verified subtitle timeline."),
+        ):
+            if result is None:
+                self.gap("film", code, unavailable, required=required)
+            else:
+                self.add("film", code, PASS if result else FAIL, description,
+                         NONE if result else MISMATCH, required=required)
+
+    def assembly_index_links(self, component: str, assembly: dict) -> None:
+        graphics = self.components.get("graphics")
+        sound = self.components.get("audio")
         if graphics:
             self.link(component, "ASSEMBLY_GRAPHICS",
                       scene_assets(assembly["entries"], "image") == scene_assets(graphics, "image"),
@@ -597,18 +687,26 @@ class Audit:
             self.link(component, "ASSEMBLY_AUDIO",
                       scene_assets(assembly["entries"], "audio") == scene_assets(sound["entries"], "audio"),
                       "Assembly WAV references compared with the selected Audio run.")
-        if captions:
-            linked = captions["manifest"]["video_manifest"]
-            self.link("subtitles", "SUBTITLE_ASSEMBLY_RUN",
-                      None if linked is None else linked == assembly["name"],
-                      "Subtitle provenance compared with the selected assembly manifest.")
-            scene_frames = [(scene.scene_id, scene.frames) for scene in assembly["media"].scenes]
-            timing = [(scene["id"], scene["frame_count"]) for scene in captions["report"]["scenes"]]
-            self.link("subtitles", "SUBTITLE_ASSEMBLY_TIMELINE", timing == scene_frames,
-                      "Subtitle scene frame counts compared with the assembly.")
-            self.link("subtitles", "SUBTITLE_ASSEMBLY_AUDIO",
-                      scene_assets(captions["manifest"]["scenes"], "audio") == scene_assets(assembly["entries"], "audio"),
-                      "Subtitle and assembly WAV references compared.")
+
+    def assembly_subtitle_links(self, assembly: dict, captions: dict) -> None:
+        linked = captions["manifest"]["video_manifest"]
+        self.link("subtitles", "SUBTITLE_ASSEMBLY_RUN",
+                  None if linked is None else linked == assembly["name"],
+                  "Subtitle provenance compared with the selected assembly manifest.")
+        timing = {scene["id"]: scene["frame_count"] for scene in captions["report"]["scenes"]}
+        verified_frames = assembly["frames"]
+        available_match = all(timing.get(scene) == count for scene, count in verified_frames.items())
+        complete = len(verified_frames) == len(assembly["entries"])
+        if not available_match or complete:
+            self.test("subtitles", "SUBTITLE_ASSEMBLY_TIMELINE",
+                      available_match and list(timing) == list(verified_frames),
+                      "Subtitle scene frame counts compared with verified assembly WAVs.")
+        else:
+            self.link("subtitles", "SUBTITLE_ASSEMBLY_TIMELINE", None,
+                      "Subtitle timeline comparison requires the unverified assembly WAVs.")
+        self.link("subtitles", "SUBTITLE_ASSEMBLY_AUDIO",
+                  scene_assets(captions["manifest"]["scenes"], "audio") == scene_assets(assembly["entries"], "audio"),
+                  "Subtitle and assembly WAV references compared.")
 
     def run(self) -> None:
         for component in COMPONENTS:
@@ -622,31 +720,13 @@ class Audit:
                 else:
                     self.gap(component, "COMPONENT_OUT_OF_SCOPE", "Component was outside the declared QA scope.")
                 continue
-            try:
-                start = len(self.findings)
+            start = len(self.findings)
+            with self.check(component, images=component in ("graphics", "video_manifest", "subtitles", "film")):
                 self.components[component] = getattr(self, component)(reference)
-            except UnstableInputs:
-                raise
-            except MediaToolUnavailable as exc:
-                self.unavailable(component, exc.descriptions[exc.reason])
-            except (DependencyAccessDenied, PermissionError):
-                if component in ("graphics", "video_manifest", "subtitles", "film"):
-                    self.image_checks_unavailable = True
-                self.unavailable(component, "The OS denied access to a QA dependency.")
-            except (ToolsUnavailable, OSError):
-                if component in ("graphics", "video_manifest", "subtitles", "film"):
-                    self.image_checks_unavailable = True
-                self.unavailable(component, "A local check could not run.")
-            except (ProductionError, ValueError, KeyError, TypeError, IndexError, AttributeError):
-                self.add(component, "COMPONENT_INVALID", FAIL,
-                         "A dependency was missing, invalid or inconsistent.", REBUILD, required=required)
-                self.gap(component, "COMPONENT_CHECKS_SKIPPED",
-                         "The invalid component prevented further checks.", required=required)
-            else:
-                if not any(item["status"] == FAIL or item["code"] == "COMPONENT_CHECK_UNAVAILABLE"
-                           for item in self.findings[start:]):
-                    self.add(component, "COMPONENT_CHECKED", PASS, "Available component contracts checked.",
-                             required=required)
+            if not any(item["status"] == FAIL or item["code"] == "COMPONENT_CHECK_UNAVAILABLE"
+                       for item in self.findings[start:]):
+                self.add(component, "COMPONENT_CHECKED", PASS, "Available component contracts checked.",
+                         required=required)
         try:
             self.cross_check()
         except UnstableInputs:

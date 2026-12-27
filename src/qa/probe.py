@@ -37,10 +37,34 @@ def within_duration(value: Fraction | None, expected: Fraction, tolerance: Fract
 
 
 @dataclass(frozen=True)
+class FilmTimeline:
+    """Timing fields from an identified MP4 container and its video stream."""
+
+    frames: Fraction | None
+    rates: tuple[Fraction | None, Fraction | None]
+    container_duration: Fraction | None
+    video_duration: Fraction | None
+
+    def matches(self, frames: int, fps: int) -> bool | None:
+        expected = Fraction(frames, fps)
+        checks = (
+            self.frames == frames if self.frames is not None and self.frames > 0
+            and self.frames.denominator == 1 else None,
+            *(rate == fps if rate is not None and rate > 0 else None for rate in self.rates),
+            *(within_duration(duration, expected, FRAME_TOLERANCE) if duration is not None and duration > 0
+              else None for duration in (self.container_duration, self.video_duration)),
+        )
+        if False in checks:
+            return False
+        return None if None in checks else True
+
+
+@dataclass(frozen=True)
 class FilmMeasurements:
     checks: tuple[bool | None, ...]
     durations: tuple[Fraction | None, ...]
     video_duration: bool | None
+    timeline: FilmTimeline | None
 
     @property
     def complete(self) -> bool:
@@ -71,8 +95,9 @@ def film_measurements(probe: object, frames: int) -> FilmMeasurements:
     elif len(typed) > 2 or len(video) > 1 or len(audio) > 1:
         count_matches = False
 
+    is_mp4 = "mp4" in format_name.split(",") if format_known else None
     checks = [
-        "mp4" in format_name.split(",") if format_known else None,
+        is_mp4,
         field(tags, "major_brand", "mp42"), count_matches,
     ]
     video_stream = video[0] if len(video) == 1 else {}
@@ -94,7 +119,14 @@ def film_measurements(probe: object, frames: int) -> FilmMeasurements:
     video_duration = within_duration(durations[2], expected, FRAME_TOLERANCE) if video_stream else (
         False if count_matches is False else None
     )
-    return FilmMeasurements(tuple(checks), durations, video_duration)
+    timeline = None
+    if is_mp4 and video_stream and len(typed) == len(streams):
+        timeline = FilmTimeline(
+            number(video_stream.get("nb_frames")),
+            (number(video_stream.get("avg_frame_rate")), number(video_stream.get("r_frame_rate"))),
+            durations[0], durations[2],
+        )
+    return FilmMeasurements(tuple(checks), durations, video_duration, timeline)
 
 
 def wav_probe_matches(probe: object, duration: Fraction, *, current: dict | None = None) -> bool:

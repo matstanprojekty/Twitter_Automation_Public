@@ -328,3 +328,140 @@ dependency SHA-256 values were independently recomputed. The `en-GB`
 Research-scope check passed. Python 3.13 syntax was checked in 55 files.
 Both Git whitespace checks passed. Gitleaks was unavailable, so local
 credential and private-path patterns were checked.
+
+## Niezależność kontroli 027E / Check independence 027E
+
+**PL.** QA sprawdza wersję i pola manifestu montażowego, sceny,
+pochodzenie i dopuszczalność ścieżek przed odczytem źródeł. Porównuje
+tak zweryfikowane referencje z indeksami Audio i Graphics również wtedy,
+gdy manifest podaje raport filmu. Wynik zgodności referencji dotyczy
+deklaracji. Integralność wymaga osobnego odczytu i walidacji pliku oraz
+porównania SHA-256, gdy przewiduje to kontrakt. Odczyty PNG i WAV są
+niezależne. Pomiar liczby klatek montażu korzysta z dostępnych, poprawnych WAV.
+
+**EN.** QA checks the assembly manifest version and fields, scene records,
+provenance, and allowed paths before reading sources. It compares validated
+references with the Audio and Graphics indexes when the film report supplies
+the manifest. A matching reference describes the declared link. Integrity
+requires reading and validating the file and comparing SHA-256 where the
+contract provides a digest. PNG and WAV reads are independent. Assembly
+frame counts use the available, verified WAVs.
+
+**PL.** Wymiary i zadeklarowaną oś czasu raportu filmu sprawdza się przed
+odczytem źródeł. Dostępny MP4 jest badany także przy niedostępności źródła.
+Porównanie czasu montażu z rzeczywistym WAV pozostaje niewykonane, gdy WAV
+jest niedostępny. Długość Audio QA oblicza z liczby ramek próbek i
+częstotliwości w zweryfikowanym PCM. Wynik porównuje z `duration_seconds`
+z tolerancją jednej próbki, przed FFprobe i FFmpeg. Pomiary głośności
+i dekodowanie pozostają osobnymi kontrolami.
+
+**EN.** QA checks dimensions and the declared timeline in the film report
+before reading sources. An available MP4 is examined even if a source is
+unavailable. The assembly timing comparison needs the actual WAV. Audio QA
+derives duration from sample frames and sample rate in verified PCM and
+compares it with `duration_seconds` within one sample before invoking
+FFprobe or FFmpeg. Loudness and decoding remain separate checks.
+
+### Macierz regresji / Regression matrix
+
+| Przypadek / Case | Wynik / Result |
+| --- | --- |
+| Obcy Audio lub Graphics, niedostępny WAV lub PNG, film obowiązkowy albo opcjonalny / Foreign Audio or Graphics, unavailable WAV or PNG, required or optional film | `ASSEMBLY_AUDIO` lub `ASSEMBLY_GRAPHICS` daje `FAIL`, osobno niedostępność źródła. CLI `2`. |
+| Zgodne referencje, niedostępny WAV filmu / Matching references, unavailable assembly WAV | `PASS` przy opcjonalnym filmie i spełnionych pozostałych kontrolach, `NOT_CHECKED` (`3`) przy obowiązkowym filmie. |
+| Zgodne dostępne źródła i działające narzędzia / Matching available sources and functioning tools | `PASS` w zakresie częściowym i pełnym. |
+| Błędna szerokość raportu, niedostępny WAV lub PNG, użyteczny lub niepełny FFprobe / Incorrect reported width, unavailable WAV or PNG, usable or partial FFprobe | `FILM_REPORT_PROBE` pozostaje `FAIL`. Raport zachowuje osobne ustalenia o niedostępności. CLI `2`. |
+| Poprawny raport i dostępny MP4, niedostępny wymagany WAV / Correct report and available MP4, unavailable required WAV | Kontrola raportu i dekodowania MP4 daje `PASS`, a całość `NOT_CHECKED` (`3`). |
+| Niedozwolona ścieżka montażu / Prohibited assembly path | `FAIL`. QA pomija porównanie danych z niedozwolonej referencji. |
+| Czas PCM 3 s, błędna deklaracja 9999 s, błędny typ lub przekroczona tolerancja / Three-second PCM, 9999 s declaration, wrong type, or tolerance exceeded | `AUDIO_REPORT_PCM_DURATION` daje `FAIL` także przy timeoutie lub niedostępnej kopii archiwalnej. CLI `2`. |
+| Czas PCM zgodny lub w granicy tolerancji, timeout / Matching PCM duration or within tolerance, timeout | `AUDIO_REPORT_PCM_DURATION` daje `PASS`, całość `NOT_CHECKED` (`3`). |
+| Działające narzędzia, poprawny klasyczny lub rozszerzony PCM / Functioning tools, valid classic or extensible PCM | `PASS`. |
+| Awaria zapisu lub publikacji pakietu / Package write or publication failure | CLI `1`. Wcześniejsze wyniki pozostają dostępne. |
+
+**PL.** Ustalenie `FAIL` ma pierwszeństwo niezależnie od obowiązkowości
+komponentu. Niedostępna kontrola pozostawia wcześniej ustalone wyniki.
+Kontrakty v1 nadal opisują stan bieżących plików. Historyczne pochodzenie
+renderu i normalizacji oraz transakcyjne migawki pozostają poza MVP.
+
+**EN.** A confirmed failure takes precedence even for an optional component.
+An unavailable check preserves findings already made. The v1 contracts
+describe current files. Historical render and normalization provenance and
+transactional snapshots remain outside the MVP.
+
+**PL.** Na `fe3fade` odtworzono `PASS` z kodem 0 dla opcjonalnego filmu
+powiązanego z obcym Audio Package przy odmowie odczytu WAV. Błędna szerokość
+raportu filmu przy odmowie odczytu WAV oraz `duration_seconds: 9999` przy
+timeoutie narzędzia dały `NOT_CHECKED` z kodem 3. Po poprawce wszystkie
+trzy przypadki zachowują potwierdzony `FAIL` z kodem 2.
+
+**EN.** At `fe3fade`, an optional film paired with an unrelated Audio
+Package passed with exit 0 when its WAV was unreadable. A wrong reported film
+width with the same access failure, and `duration_seconds: 9999` with a tool
+timeout, both produced `NOT_CHECKED` with exit 3. All three now retain a
+confirmed `FAIL` with exit 2.
+
+**PL.** Zmiany obejmują `src/qa/checks.py`, `tests/test_quality_assurance_engine.py`
+i ten dokument. Na Pythonie 3.14 przeszło 38 testów QA i wszystkie 219
+testów projektu. Oba dema wykryły zmianę PNG i nieaktualność wcześniejszego
+pakietu. Niezależnie przeliczono 24 sumy artefaktów i 40 sum bieżących
+zależności. Składnię 3.13 sprawdzono w 55 plikach. Kontrole LF i białych
+znaków przeszły. Gitleaks był niedostępny, więc sprawdzono lokalne wzorce
+sekretów i prywatnych ścieżek.
+
+**EN.** Changes are limited to `src/qa/checks.py`,
+`tests/test_quality_assurance_engine.py`, and this document. Python 3.14
+passed 38 QA tests and all 219 project tests. Both demos detected PNG
+replacement and stale prior packages. An independent check recomputed
+24 artifact and 40 current dependency hashes. Python 3.13 grammar was
+checked in 55 files. LF and Git whitespace checks passed. Gitleaks was
+unavailable, so local secret and private-path patterns were checked.
+
+## Oś czasu 027F-A / Timeline integrity 027F-A
+
+| Ustalenie / Finding | PL | EN |
+| --- | --- | --- |
+| `FILM_SUBTITLE_DECLARED_TIMELINE` | Porównuje kolejność scen i deklarowane liczby klatek z raportu filmu ze zwalidowanym pakietem napisów. `PASS` wymaga również zweryfikowania powiązanego manifestu montażowego. Potwierdzona sprzeczność raportów daje `FAIL` także przy niedostępnym manifeście. | Compares scene order and declared frame counts from the film report with the validated subtitle package. `PASS` also requires a validated linked assembly manifest. A confirmed conflict between the reports is `FAIL` even if the manifest is unavailable. |
+| `FILM_SUBTITLE_TIMELINE` | Porównuje aktualny pomiar FFprobe z pełną osią pakietu napisów. Wymaga zgodnej liczby klatek i obu częstotliwości strumienia wideo w profilu 30 FPS. Czas strumienia wideo i czas całego kontenera są porównywane osobno, z tolerancją jednej klatki. | Compares current FFprobe measurements with the full subtitle package timeline. The video frame count and both video stream rates must match the 30 FPS profile. Video stream duration and total container duration are compared independently within one frame. |
+
+**PL.** Gdy pomiaru brakuje lub jego dane nie wystarczają do oceny,
+kontrola zmierzonej osi ma status `NOT_CHECKED`. Wiarygodnie wykazana
+rozbieżność zachowuje `FAIL` również przy niepełnych danych. W zakresie
+częściowym kontrola jest obowiązkowa, gdy oba komponenty są wymagane.
+Opcjonalność nie usuwa potwierdzonej rozbieżności. Ostatni blok napisów
+może kończyć się wcześniej niż film. Kontrola nie potwierdza synchronizacji
+napisów z mową.
+
+**EN.** Missing or insufficient measurements produce `NOT_CHECKED` for
+the measured timeline. A discrepancy supported by usable data remains
+`FAIL` even with some fields missing. In partial scope the check is
+mandatory when both components are required. A confirmed mismatch still
+fails for optional components. The final subtitle cue may end before the
+film. The check does not verify speech alignment.
+
+**PL.** Przed zmianą przypadek z audytu 027F dawał `FILM_SUBTITLE_TIMELINE:
+PASS` zarówno przy odmowie odczytu MP4 i manifestu, jak i z dostępnym MP4
+o czasie kontenera 1,066667 s wobec 90 klatek napisów przy 30 FPS. Po zmianie
+kontrola zmierzonej osi daje odpowiednio `NOT_CHECKED` i `FAIL`. Przy dostępnym
+krótszym MP4 i niedostępnym manifeście pomiar również daje `FAIL`.
+
+**EN.** Before the fix, the 027F fixture reported `FILM_SUBTITLE_TIMELINE:
+PASS` both when the MP4 and manifest were unreadable and when the readable
+MP4 had a 1.066667-second container for a 90-frame subtitle timeline at 30 FPS.
+The measured comparison now reports `NOT_CHECKED` and `FAIL` respectively.
+It also reports `FAIL` when the shorter MP4 is readable and the manifest is unavailable.
+
+**PL.** Zmieniono `src/qa/checks.py`, `src/qa/probe.py`,
+`tests/test_quality_assurance_engine.py` i ten dokument. Na Windows,
+na Pythonie 3.14, przeszły 42 testy QA, w tym 4 nowe regresje, oraz
+223 testy projektu. Pokazy PL i EN wykryły zmianę PNG i nieaktualność
+pakietu. Niezależnie potwierdzono 24 sumy artefaktów i 40 sum bieżących
+zależności. Składnię 3.13 sprawdzono w 55 plikach. Kontrole LF i białych
+znaków przeszły. Gitleaks był niedostępny, więc sprawdzono lokalne wzorce
+sekretów i prywatnych ścieżek.
+
+**EN.** Changes are limited to the QA checks and probe modules, the QA
+tests, and this document. Python 3.14 on Windows passed all 42 QA tests,
+including 4 new regressions, and all 223 project tests. Both demos detected
+PNG replacement and stale results. An independent check confirmed 24
+artifact and 40 current dependency hashes. Python 3.13 grammar was checked
+in 55 files. LF and Git whitespace checks passed. Gitleaks was unavailable,
+so local secret and private-path patterns were checked.
