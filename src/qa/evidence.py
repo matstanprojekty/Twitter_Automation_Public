@@ -23,6 +23,10 @@ class UnstableInputs(ResearchError):
     """The audit could not establish a stable snapshot."""
 
 
+class DependencyAccessDenied(ResearchError):
+    """The OS denied reading a dependency, so its content is unknown."""
+
+
 def parse_json(data: bytes, field: str, *, floats: bool = False) -> dict:
     content = decode_text(data, field)
     check_depth(content)
@@ -77,6 +81,7 @@ class Evidence:
     def __init__(self, workspace: Path):
         self.workspace = workspace
         self.files: dict[str, str | None] = {}
+        self.access_denied: set[str] = set()
         self.approvals: dict[str, list[str] | None] = {}
         self.total_bytes = 0
 
@@ -106,10 +111,18 @@ class Evidence:
             content, digest, size = self._measure(name, suffix, limit)
         except UnstableInputs:
             raise
-        except (ResearchError, OSError):
-            if not new and self.files[name] is not None:
+        except (ResearchError, OSError) as exc:
+            # read_local suppresses OS exception details in its public diagnostic.
+            denied = isinstance(exc, PermissionError) or (
+                isinstance(exc, ResearchError) and exc.__suppress_context__
+                and isinstance(exc.__context__, PermissionError)
+            )
+            if not new and (self.files[name] is not None or denied != (name in self.access_denied)):
                 raise UnstableInputs("QA dependency became unreadable") from None
             self.files[name] = None
+            if denied:
+                self.access_denied.add(name)
+                raise DependencyAccessDenied("The OS denied access to a QA dependency.") from None
             raise ResearchError("QA dependency is missing, unreadable or oversized") from None
         if not new and self.files[name] != digest:
             raise UnstableInputs("QA dependency changed")

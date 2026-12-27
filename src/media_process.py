@@ -66,12 +66,13 @@ def exit_error(stderr: str, detail: str | None = None) -> ProductionError:
     return MediaToolUnavailable("indeterminate", detail)
 
 
-def probe_document(raw: str) -> dict:
+def probe_document(raw: str, *, allow_partial: bool = False) -> dict:
     try:
         probe = json.loads(raw)
-        if (isinstance(probe, dict) and isinstance(probe.get("format"), dict)
-                and isinstance(probe.get("streams"), list)
-                and all(isinstance(stream, dict) for stream in probe["streams"])):
+        if isinstance(probe, dict) and (allow_partial or (
+            isinstance(probe.get("format"), dict) and isinstance(probe.get("streams"), list)
+            and all(isinstance(stream, dict) for stream in probe["streams"])
+        )):
             return probe
     except (ValueError, RecursionError):
         pass

@@ -289,3 +289,42 @@ code on Windows. The PL and EN demos again confirmed a pass, a warning,
 two blocking results, and stale-result detection after PNG substitution.
 The Python 3.13 syntax check covered 54 files. The Linux-style whitespace
 check ran on Windows.
+
+## Spójność kontroli 027C / Check consistency 027C
+
+| Obszar / Area | PL | EN |
+| --- | --- | --- |
+| Powiązania / Links | QA porównuje sceny, ścieżki i pochodzenie artefaktów z indeksów Audio i Graphics również wtedy, gdy manifest montażu wskazał raport filmu. Gdy zgłoszono obie referencje, QA zgłasza ich rozbieżność i sprawdza dostępne powiązania obu manifestów. | QA compares scene IDs, asset paths, and provenance from the Audio and Graphics indexes even when the film report supplies the assembly manifest. When both references are supplied, QA reports a conflict and checks the available links from both manifests. |
+| Kolejność / Check order | QA sprawdza zapisane metadane filmu przed wywołaniem dekodera. Timeout pozostawia osobne ustalenie i nie usuwa potwierdzonej niespójności raportu. | QA checks stored film measurements before decoding. A decoder timeout produces a separate finding and preserves any confirmed report mismatch. |
+| FFprobe | QA sprawdza obecność i typ pól potrzebnych do oceny strumieni. Niepełna odpowiedź daje `COMPONENT_CHECK_UNAVAILABLE`. Potwierdzony brak strumienia lub inny błąd pozostaje w raporcie także przy częściowej odpowiedzi. | QA checks the presence and type of fields required to assess streams. An incomplete response produces `COMPONENT_CHECK_UNAVAILABLE`. A confirmed missing stream or other defect remains in the report even if the response is partial. |
+| Dostęp / Access | Odmowa odczytu daje `NOT_CHECKED` dla niedostępnej kontroli. Brak lub wada wymaganego artefaktu, naruszenie kontraktu i niedozwolona ścieżka pozostają błędami. Utrata dostępu do wcześniej odczytanej zależności przerywa sprawdzanie migawki. | Permission denial leaves the affected check `NOT_CHECKED`. Missing or invalid required artifacts, contract violations, and prohibited paths remain failures. Losing access to a previously read dependency interrupts snapshot verification. |
+| Raporty / Reports | QA porównuje wymagane pola raportu WAV z aktualnym nagraniem. Obejmuje to kodek, częstotliwość próbkowania, kanały, głębię i czasy. Dla zapisanego i bieżącego MP4 stosuje tę samą tolerancję jednej klatki do czasów, w tym czasu strumienia wideo. | QA compares required WAV report fields with the current recording, including codec, sample rate, channels, bit depth, and durations. For stored and current MP4 measurements, it applies the same one-frame tolerance to durations, including the video stream duration. |
+
+**PL.** Pola opcjonalne, takie jak bitrate raportowany przez FFprobe, nie są
+wymagane. Kontrole badają zgodność dostępnych raportów z bieżącymi plikami
+i referencjami. Kontrakty Audio i Media nadal nie dowodzą historycznego
+pochodzenia normalizacji lub renderu.
+
+**EN.** Optional fields such as the bit rate reported by FFprobe can be
+omitted. These checks assess the available reports against current files
+and references. The Audio and Media contracts still lack evidence of
+historical normalization and render provenance.
+
+**PL.** Iteracja 027C zmieniła `src/qa/checks.py`, `src/qa/evidence.py`,
+`src/qa/probe.py`, `src/audio/quality.py`, `src/media_process.py`,
+`tests/test_quality_assurance_engine.py` i ten dokument. Na Windows,
+na Pythonie 3.14, przeszły 34 testy QA i pełna regresja 215 testów.
+Pokazy PL i EN wykryły podmianę PNG oraz nieaktualność wcześniejszego
+pakietu. Niezależnie przeliczono SHA-256 pakietów i zależności. Kontrola
+`en-GB` przeszła w zakresie Research. Kontrola składni Pythona 3.13
+objęła 55 plików. Obie kontrole białych znaków Git przeszły. Gitleaks
+był niedostępny, więc sprawdzono lokalne wzorce sekretów i prywatnych ścieżek.
+
+**EN.** Iteration 027C updated the QA checks, evidence and probe handling,
+shared Audio and multimedia probe helpers, QA tests, and this document.
+On Windows with Python 3.14, 34 QA tests and all 215 regression tests passed.
+Both demos detected PNG replacement and a stale earlier result. Package and
+dependency SHA-256 values were independently recomputed. The `en-GB`
+Research-scope check passed. Python 3.13 syntax was checked in 55 files.
+Both Git whitespace checks passed. Gitleaks was unavailable, so local
+credential and private-path patterns were checked.
