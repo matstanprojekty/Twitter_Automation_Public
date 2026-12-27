@@ -1,10 +1,10 @@
 """Technical acceptance of complete local WAV tracks."""
 
-import json
 import math
 import wave
 from pathlib import Path
 
+from ..media_process import MediaToolUnavailable, probe_document
 from ..video.manifest import SAMPLE_RATE, ProductionError
 from ..video.render import run_tool
 from .processing import TARGET_LUFS, measure
@@ -36,14 +36,14 @@ def check_signal(measurements: dict[str, float], path: Path) -> None:
         raise ProductionError(f"Cisza lub brak mierzalnego sygnału: {path.name}")
 
 
-def verify(ffmpeg: str, ffprobe: str, path: Path, diagnostics: dict) -> None:
+def verify(ffmpeg: str, ffprobe: str, path: Path, diagnostics: dict, *, restricted_env: bool = False) -> None:
     duration = pcm_duration(path)
     response = run_tool(ffprobe, [
-        "-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams",
+        "-v", "error", "-protocol_whitelist", "file", "-f", "wav", "-show_format", "-show_streams",
         "-of", "json", str(path),
-    ], path.parent, timeout=30)
+    ], path.parent, timeout=30, restricted_env=restricted_env)
+    probe = probe_document(response)
     try:
-        probe = json.loads(response)
         streams = probe["streams"]
         container = probe["format"]
         stream = streams[0]
@@ -60,15 +60,15 @@ def verify(ffmpeg: str, ffprobe: str, path: Path, diagnostics: dict) -> None:
             and math.isclose(probe_duration, duration, abs_tol=1 / SAMPLE_RATE)
             and math.isclose(container_duration, duration, abs_tol=1 / SAMPLE_RATE)
         )
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise ProductionError(f"Niepoprawna odpowiedź FFprobe: {path.name}") from exc
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise MediaToolUnavailable("response") from None
     diagnostics["probe"] = {"format": container, "stream": stream}
     diagnostics["duration_seconds"] = duration
     if not valid:
         raise ProductionError(f"Wymagany WAV PCM 16-bit, 48 kHz, mono z poprawnym czasem: {path.name}")
 
     # Measuring the final file decodes its entire audio stream with -xerror.
-    measurements = measure(ffmpeg, path)
+    measurements = measure(ffmpeg, path, restricted_env=restricted_env)
     check_signal(measurements, path)
     loudness, peak = measurements["input_i"], measurements["input_tp"]
     diagnostics.update(decoded=True, integrated_lufs=loudness, true_peak_dbtp=peak)

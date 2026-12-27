@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-demo",
+  "language": "pl-PL",
+  "purpose": "demonstration",
+  "scope": "partial",
+  "scenes": [
+    "nas"
+  ],
+  "required_components": [
+    "graphics",
+    "audio",
+    "video_manifest",
+    "subtitles",
+    "film"
+  ],
+  "references": {
+    "graphics": "00000000000000000000000000000000",
+    "audio": "00000000000000000000000000000000",
+    "video_manifest": "nas-san-demo/video.json",
+    "subtitles": "00000000000000000000000000000000",
+    "film": "00000000000000000000000000000000"
+  },
+  "criteria": {
+    "png_dimensions": {
+      "width": 1920,
+      "height": 1080
+    }
+  }
+}

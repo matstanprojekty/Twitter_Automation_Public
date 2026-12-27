@@ -27,6 +27,11 @@ Subtitle Engine przygotowuje lokalny pakiet SRT i WebVTT do ręcznego
 przeglądu na podstawie tekstu scen, próbek WAV i osi klatkowej.
 [Kontrakt napisów i demonstracja PL/EN](SUBTITLE_ENGINE.md)
 
+Quality Assurance Engine przyjmuje jawny zakres i referencje do istniejących
+przebiegów. Sprawdza kontrakty, integralność, zależności i media. Zapisuje
+wersjonowany indeks, raport, ustalenia i rekord przeglądu.
+[Kontrakt QA i demonstracja PL/EN](QUALITY_ASSURANCE_ENGINE.md)
+
 ## Komponenty i odpowiedzialności
 
 - **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
@@ -148,6 +153,15 @@ Pakiet w `workspace/output/subtitles/<run_id>/` zawiera obydwa formaty,
 indeks, raport i rekord ręcznego przeglądu. Gotowość do produkcji wymaga
 bramki scenariusza oraz akceptacji napisów. Renderer nadal montuje film
 z plansz i WAV.
+
+### Przekazanie do kontroli jakości
+
+Operator wskazuje zakres częściowy lub pełny, oczekiwaną kolejność scen
+i referencje produkcyjne. QA ponownie używa walidatorów źródłowych oraz
+porównuje metadane między silnikami. Wyniki trafiają do
+`workspace/output/qa/<run-id>/` po walidacji zapisu i ponownym sprawdzeniu
+zależności. Zmiana źródeł lub decyzji wymaga ponownej walidacji. QA zachowuje
+bieżące blokady przeglądu i nie przyznaje uprawnień do produkcji.
 
 ### Wersje językowe treści
 

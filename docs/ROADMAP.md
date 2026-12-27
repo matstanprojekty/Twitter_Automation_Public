@@ -53,6 +53,12 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   narracji wymaga poprawy. [Ocena ręczna](AUDIO_PRONUNCIATION_AUDIT.md)
 - Subtitle Engine MVP tworzy lokalne SRT, WebVTT i pakiet do ręcznego
   przeglądu w trybie szacowanym lub ręcznym. [Kontrakt i demonstracja](SUBTITLE_ENGINE.md)
+- Quality Assurance Engine MVP sprawdza wybrane przebiegi, zapisuje lokalny
+  pakiet QA i może ponowić kontrolę po zmianie zależności.
+  [Kontrakt i demonstracja](QUALITY_ASSURANCE_ENGINE.md)
+- W przyszłym Production Pipeline przekazywać identyfikatory i sumy z chwili
+  wytworzenia artefaktów. Przed przekazaniem ponawiać walidację pełnego QA
+  i wymagać odrębnej decyzji właściciela.
 - Zaprojektować lokalny forced alignment i ocenić dokładność na referencyjnych
   nagraniach PL i EN. Rozpoznawanie mowy i podłączenie zatwierdzonych
   napisów do montażu wymagają osobnych etapów.

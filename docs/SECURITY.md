@@ -97,6 +97,25 @@ wewnątrz tego samego procesu ma dostęp do jego zasobów.
   zachowuje blokadę scenariusza. Dane demonstracyjne służą wyłącznie do
   przeglądu. [Kontrakt i model zaufania](SUBTITLE_ENGINE.md)
 
+### Quality Assurance Engine
+
+QA odczytuje jawne referencje i zależności przewidziane przez kontrakty,
+z ograniczeniem ścieżek do zaufanego lokalnego workspace. Odrzuca
+przekierowania, dowiązania twarde, niepoprawny JSON i powtórzone klucze.
+Stosuje limity liczby, rozmiaru i złożoności plików. Procesy QA FFmpeg
+i FFprobe używają wyłącznie protokołu plikowego, limitów czasu i listy
+dozwolonych zmiennych środowiska. Raporty QA zawierają stałe komunikaty
+bez narracji, treści źródeł i diagnostyki zewnętrznych procesów. Indeks
+zawiera identyfikatory, względne ścieżki i SHA-256, więc pozostaje częścią
+lokalnego pakietu.
+
+Publikacja katalogu pakietu QA w workspace następuje przez atomową zmianę
+nazwy po sprawdzeniu danych. Ponowny pomiar wykrywa obserwowalne zmiany, ale
+QA nie blokuje równoległego zapisu i zakłada uczciwego lokalnego operatora.
+Sumy referencyjne PNG pochodzą ze źródła wskazanego przez operatora.
+Wyniki są przeznaczone do ręcznego przeglądu.
+[Limity, aktualność i model zaufania QA](QUALITY_ASSURANCE_ENGINE.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git
