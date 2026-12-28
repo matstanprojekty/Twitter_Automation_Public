@@ -1,9 +1,13 @@
 import shutil
+import subprocess
+import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -189,17 +193,15 @@ class ProductionPipelineTests(unittest.TestCase):
         self.stage(retried, "research", engine.COMPLETED)
         self.assertTrue(published < set(self.workspace.glob("input/research/*/research-index.json")))
 
-    def test_revision_integrity_rejects_modified_report_index_and_pointer(self):
+    def test_revision_integrity_rejects_modified_report_index_and_registry(self):
         self.create()
         run = self.run_directory()
         revision = run / f"{self.state['revision']:012d}"
-        pointer = run / storage.CURRENT
+        registry = run / storage.REGISTRY
         index = revision / storage.INDEX
         report = revision / storage.REPORT
         for path, replacement in (
-            (report, b"{}\n"), (index, index.read_bytes() + b"\n"), (pointer, b"{}\n"),
-            (pointer, json_bytes({**read(pointer), "revision": 999})),
-            (pointer, json_bytes({**read(pointer), "index_sha256": "0" * 64})),
+            (report, b"{}\n"), (index, index.read_bytes() + b"\n"), (registry, b"not a database"),
         ):
             with self.subTest(path=path.name, replacement=replacement[:40]):
                 original = path.read_bytes()
@@ -211,42 +213,113 @@ class ProductionPipelineTests(unittest.TestCase):
                 finally:
                     path.write_bytes(original)
         # A report with the right digest still has to describe the index.
-        original_pointer, original_report = pointer.read_bytes(), report.read_bytes()
+        original_registry, original_report = registry.read_bytes(), report.read_bytes()
         try:
+            (run / "production-current.json").write_bytes(json_bytes({
+                "schema_version": 1, "run_id": self.run_id, "revision": self.state["revision"],
+                "index_sha256": sha256(index.read_bytes()).hexdigest(),
+                "report_sha256": sha256(original_report).hexdigest(),
+            }))
+            registry.unlink()
+            for action in ("report", "resume"):
+                with self.assertRaisesRegex(ResearchError, "missing production registry"):
+                    self.run_pipeline(action, retry=True)
+            self.assertFalse(registry.exists())
+            registry.write_bytes(original_registry)
             report.write_bytes(b"{}\n")
-            pointer.write_bytes(json_bytes({**read(pointer), "report_sha256": sha256(b"{}\n").hexdigest()}))
+            with storage.registry(run) as connection:
+                connection.execute("UPDATE revisions SET report_sha256 = ?", (sha256(b"{}\n").hexdigest(),))
             with self.assertRaisesRegex(ResearchError, "inconsistent"):
                 self.run_pipeline("report")
         finally:
-            pointer.write_bytes(original_pointer)
+            registry.write_bytes(original_registry)
             report.write_bytes(original_report)
 
-    def test_interruption_after_revision_rename_keeps_committed_pointer(self):
+    def test_process_interruption_before_and_after_registry_commit(self):
+        child = """
+import os
+import sqlite3
+import sys
+from pathlib import Path
+from src.pipeline import engine
+
+class InterruptConnection(sqlite3.Connection):
+    commits = 0
+
+    def execute(self, sql, parameters=()):
+        if sql == "COMMIT":
+            InterruptConnection.commits += 1
+            if InterruptConnection.commits == 2:
+                if sys.argv[3] == "after":
+                    super().execute(sql, parameters)
+                os._exit(47)
+        return super().execute(sql, parameters)
+
+connect = sqlite3.connect
+sqlite3.connect = lambda *args, **kwargs: connect(*args, factory=InterruptConnection, **kwargs)
+engine.operate(Path(sys.argv[1]), sys.argv[2], "run")
+"""
+        for position in ("before", "after"):
+            with self.subTest(position=position):
+                self.create()
+                run = self.run_directory()
+                previous = set(self.workspace.glob("input/research/*/research-index.json"))
+                process = subprocess.run(
+                    [sys.executable, "-B", "-c", child, str(self.workspace), self.run_id, position],
+                    capture_output=True, timeout=30,
+                )
+                self.assertEqual(process.returncode, 47, process.stderr)
+                (run / ".lock").rmdir()
+                committed = storage.load(run)
+                produced = set(self.workspace.glob("input/research/*/research-index.json"))
+                self.assertEqual(len(produced - previous), 1)
+                if position == "before":
+                    self.stage(committed, "research", engine.RUNNING)
+                    candidate = committed["revision"] + 1
+                    orphan = run / f"{candidate:012d}"
+                    self.stage(read(orphan / storage.INDEX), "research", engine.COMPLETED)
+                    interrupted = self.run_pipeline("status")
+                    self.assertEqual(self.stage(interrupted, "research", engine.FAILED)["code"], "INTERRUPTED")
+                    self.assertGreater(interrupted["revision"], candidate)
+                    self.assertEqual(interrupted, self.run_pipeline())
+                    with storage.registry(run) as connection:
+                        self.assertIsNone(connection.execute(
+                            "SELECT revision FROM revisions WHERE revision = ?", (candidate,),
+                        ).fetchone())
+                    self.stage(self.run_pipeline(retry=True), "research_review", engine.WAITING)
+                    self.assertTrue(orphan.exists())
+                    self.assertTrue(produced < set(self.workspace.glob("input/research/*/research-index.json")))
+                else:
+                    self.stage(committed, "research", engine.COMPLETED)
+                    self.stage(self.run_pipeline(), "research_review", engine.WAITING)
+                    self.assertEqual(produced, set(self.workspace.glob("input/research/*/research-index.json")))
+
+    def test_concurrent_registry_writers_reject_stale_snapshot_and_inconsistent_head(self):
         self.create()
         run = self.run_directory()
-        replace = storage.os.replace
+        barrier = Barrier(2, timeout=10)
 
-        def interrupt(source, destination):
-            if destination == run / storage.CURRENT:
-                revision = run / f"{read(source)['revision']:012d}"
-                if read(revision / storage.INDEX)["stages"]["research"]["status"] == engine.COMPLETED:
-                    raise KeyboardInterrupt
-            return replace(source, destination)
+        def write(marker):
+            state = storage.load(run)
+            state["stages"]["research"]["code"] = marker
+            barrier.wait()
+            try:
+                storage.save(run, state)
+            except ResearchError as exc:
+                return str(exc)
+            return marker
 
-        with patch.object(storage.os, "replace", interrupt), self.assertRaises(KeyboardInterrupt):
-            self.run_pipeline("run")
-        committed = storage.load(run)
-        self.stage(committed, "research", engine.RUNNING)
-        orphan = run / f"{committed['revision'] + 1:012d}"
-        self.stage(read(orphan / storage.INDEX), "research", engine.COMPLETED)
-        interrupted = self.run_pipeline("status")
-        self.assertEqual(self.stage(interrupted, "research", engine.FAILED)["code"], "INTERRUPTED")
-        self.assertGreater(interrupted["revision"], committed["revision"] + 1)
-        self.assertTrue(orphan.exists())
-        self.assertEqual(interrupted, self.run_pipeline())
-        previous = set(self.workspace.glob("input/research/*/research-index.json"))
-        self.stage(self.run_pipeline(retry=True), "research_review", engine.WAITING)
-        self.assertTrue(previous < set(self.workspace.glob("input/research/*/research-index.json")))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(write, ("first", "second")))
+        current = storage.load(run)
+        self.assertIn(current["stages"]["research"]["code"], outcomes)
+        self.assertEqual(sum(value.startswith("STALE_STATE") for value in outcomes), 1)
+        self.assertEqual(current["revision"], self.state["revision"] + 1)
+        with storage.registry(run) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM revisions").fetchone(), (2,))
+            connection.execute("UPDATE head SET revision = ?", (self.state["revision"],))
+        with self.assertRaisesRegex(ResearchError, "head is inconsistent"):
+            self.run_pipeline("report")
 
     def test_script_approval_contract_rechecked_after_rehash(self):
         approved = self.start_approved()
@@ -440,6 +513,15 @@ class ProductionPipelineTests(unittest.TestCase):
         self.assertFalse(storage.summary(revoked)["ready_for_manual_review"])
         run = self.run_directory()
         latest = run / f"{revoked['revision']:012d}"
+        old = run / f"{ready['revision']:012d}"
+        (run / "production-current.json").write_bytes(json_bytes({
+            "schema_version": 1, "run_id": self.run_id, "revision": ready["revision"],
+            "index_sha256": sha256((old / storage.INDEX).read_bytes()).hexdigest(),
+            "report_sha256": sha256((old / storage.REPORT).read_bytes()).hexdigest(),
+        }))
+        self.assertTrue(latest.is_dir())
+        self.assertEqual(storage.load(run), revoked)
+        self.assertFalse(storage.summary(self.run_pipeline("report"))["ready_for_manual_review"])
         hidden = run / "hidden-revocation"
         self.assertEqual(latest.resolve().parent, hidden.resolve().parent)
         self.assertEqual(hidden.resolve().parent, run.resolve())
@@ -454,6 +536,58 @@ class ProductionPipelineTests(unittest.TestCase):
         self.stage(waiting, "script_review", engine.WAITING)
         self.assertFalse(storage.summary(waiting)["ready_for_manual_review"])
         self.assertFalse(storage.summary(waiting)["production_handoff_allowed"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires local multimedia tools")
+    def test_qa_revalidation_rejects_rehashed_cached_status_or_flags(self):
+        approved = self.start_approved()
+        passed = self.run_pipeline()
+        self.assertTrue(storage.summary(passed)["ready_for_manual_review"])
+        self.assertEqual(passed["stages"]["qa"]["result"]["validation"]["technical_status"], "PASS")
+        passed["stages"]["qa"]["result"]["validation"]["technical_status"] = "WARNING"
+        storage.save(self.run_directory(), passed)
+        mismatch = self.run_pipeline("report")
+        self.assertEqual(self.stage(mismatch, "qa", engine.STALE)["code"], "QA_RESULT_MISMATCH")
+        self.assertEqual(storage.summary(mismatch)["qa"]["technical_status"], "PASS")
+        self.assertFalse(storage.summary(mismatch)["ready_for_manual_review"])
+
+        settings_path = self.workspace / "input" / approved["manifest"]["inputs"]["subtitles"]
+        settings = read(settings_path)
+        settings["timing_mode"] = "estimated"
+        del settings["cues"]
+        settings_path.write_bytes(json_bytes(settings))
+        baseline = self.run_pipeline(retry=True)
+        canonical = baseline["stages"]["qa"]["result"]["validation"]
+        self.assertEqual(canonical["technical_status"], "WARNING")
+        self.assertTrue(storage.summary(baseline)["ready_for_manual_review"])
+        self.assertEqual(self.run_pipeline("report"), baseline)
+        for changes in (
+            {"technical_status": "PASS"},
+            {"technical_status": "FAIL", "full_scope_checked": False, "required_checks_complete": False},
+            {"technical_status": "NOT_CHECKED"},
+            {"full_scope_checked": False},
+            {"required_checks_complete": False},
+            {"required_checks_complete": 1},
+            {"production_handoff_allowed": True},
+        ):
+            with self.subTest(changes=changes):
+                manipulated = {**deepcopy(baseline), "revision": storage.load(self.run_directory())["revision"]}
+                manipulated["stages"]["qa"]["result"]["validation"].update(changes)
+                storage.save(self.run_directory(), manipulated)
+                self.assertEqual(storage.load(self.run_directory()), manipulated)
+                current = self.run_pipeline("report")
+                rejected = self.stage(current, "qa", engine.STALE)
+                self.assertEqual(rejected["code"], "QA_RESULT_MISMATCH")
+                self.assertEqual(rejected["result"]["validation"], canonical)
+                self.assertEqual(current, self.run_pipeline("validate"))
+                report = storage.summary(current)
+                self.assertEqual(report["qa"], canonical)
+                self.assertFalse(report["ready_for_manual_review"])
+                self.assertFalse(report["production_handoff_allowed"])
+                revision = self.run_directory() / f"{current['revision']:012d}"
+                self.assertEqual(read(revision / storage.REPORT), report)
+        recovered = self.run_pipeline(retry=True)
+        self.assertTrue(storage.summary(recovered)["ready_for_manual_review"])
+        self.assertEqual(storage.summary(recovered)["qa"], canonical)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,8 @@ from ..research.validation import ResearchError
 from ..subtitles.package import json_bytes
 from ..video.manifest import ProductionError
 from . import storage
-from .adapters import Adapter, Observation, QABindingError, technical_pass
-from .manifest import DEPENDENCIES, validate_manifest, validate_script_approval
+from .adapters import Adapter, Observation, QABindingError, qa_validation
+from .manifest import DEPENDENCIES, technical_pass, validate_manifest, validate_script_approval
 
 COMPLETED = "completed"
 PENDING = "pending"
@@ -254,14 +254,24 @@ class ProductionRun:
             observed = self.dependencies_observation("final_review")
             index, binding = self.adapter.validate_qa(self.adapter.engine_id("qa"), observed, self.approved_editorial())
             observed.verify()
-            if not technical_pass(index) or binding != self.adapter.result("qa")["binding"]:
+            result = self.adapter.result("qa")
+            if not technical_pass(index) or binding != result["binding"]:
                 raise ResearchError("Full QA gate did not pass")
+            validation = qa_validation(index)
         except ENGINE_ERRORS:
             self.update("qa", STALE, "QA_REVALIDATION_FAILED")
             self.update("final_review", BLOCKED, "DEPENDENCY_NOT_READY")
-        else:
-            self.update("final_review", WAITING, "OWNER_REVIEW_REQUIRED",
-                        dependencies=self.dependencies("final_review"))
+            return
+
+        cached = result.get("validation")
+        if cached != validation or any(type(cached[key]) is not type(value) for key, value in validation.items()):
+            # Keep the conflicting record in its previous revision and report the verified values.
+            result["validation"] = validation
+            self.update("qa", STALE, "QA_RESULT_MISMATCH")
+            self.update("final_review", BLOCKED, "DEPENDENCY_NOT_READY")
+            return
+        self.update("final_review", WAITING, "OWNER_REVIEW_REQUIRED",
+                    dependencies=self.dependencies("final_review"))
 
     def advance(self, *, retry):
         for stage in DEPENDENCIES:

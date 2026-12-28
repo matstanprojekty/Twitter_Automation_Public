@@ -6,7 +6,9 @@
 
 Twitter Automation rozwija otwartą infrastrukturę, która ma przekształcać jeden pomysł w materiał edukacyjny, który można zweryfikować, poprawić i wykorzystać ponownie. Docelowy proces obejmuje research, scenariusz, grafikę, narrację, napisy, montaż, kontrolę jakości i archiwizację. Człowiek ocenia materiał i podejmuje ostateczną decyzję o publikacji. Nazwa nawiązuje do pierwotnego przeznaczenia projektu związanego z Twitterem. Architektura jest projektowana z myślą o materiałach używanych na różnych platformach.
 
-Ta wersja zawiera pięć niezależnie uruchamianych modułów MVP do researchu, scenariusza, grafiki, audio i montażu wideo. Można uruchomić dwujęzyczną demonstrację scenariusza lub zmontować krótki film z danych syntetycznych. Zobacz [Stan implementacji](#stan-implementacji) i [Uruchomienie lokalne](#uruchomienie-lokalne).
+MVP obejmuje siedem niezależnie uruchamianych silników do researchu, scenariusza, grafiki, audio, napisów, montażu wideo i kontroli jakości. Lokalny Production Pipeline uruchamia je sekwencyjnie, zapisuje decyzje operatora o twierdzeniach i scenariuszu oraz wykonuje pełne techniczne QA przed przekazaniem materiału właścicielowi do przeglądu. Można uruchomić dwujęzyczną demonstrację NAS vs. SAN z danymi syntetycznymi.
+
+Zapis końcowej decyzji właściciela i dalsze przekazanie zaakceptowanego materiału są planowane. Integracja LLM i OpenBot pozostaje przyszłym etapem. Zobacz [Stan implementacji](#stan-implementacji), [Uruchomienie lokalne](#uruchomienie-lokalne) i [dokumentację Production Pipeline](docs/PRODUCTION_PIPELINE.md).
 
 ## Motywacja
 

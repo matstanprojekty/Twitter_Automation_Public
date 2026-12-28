@@ -22,6 +22,7 @@ from ..subtitles import engine as subtitles, package as subtitle_package
 from ..subtitles.package import json_bytes
 from ..video import engine as media
 from ..video.manifest import FPS, HEIGHT, WIDTH, load_manifest as load_media
+from .manifest import technical_pass
 
 
 FIXTURE_PROVIDER = "qa-fixture"
@@ -36,10 +37,10 @@ class QABindingError(ResearchError):
     """A valid QA result does not belong to this pipeline attempt."""
 
 
-def technical_pass(validation):
-    return (validation["technical_status"] in ("PASS", "WARNING") and validation["full_scope_checked"] is True
-            and validation["required_checks_complete"] is True
-            and validation["production_handoff_allowed"] is False)
+def qa_validation(index):
+    return {key: index[key] for key in (
+        "technical_status", "full_scope_checked", "required_checks_complete", "production_handoff_allowed",
+    )}
 
 
 class Observation(Evidence):
@@ -329,10 +330,7 @@ class Adapter:
             for name in qa.DOCUMENTS:
                 evidence.capture(f"output/qa/{run_id}/{name}")
             index, binding = self.validate_qa(run_id, qa_observation, editorial)
-            validation = {key: index[key] for key in (
-                "technical_status", "full_scope_checked", "required_checks_complete",
-                "production_handoff_allowed",
-            )}
+            validation = qa_validation(index)
         evidence.verify()
         result = {
             "entrypoint": entrypoint, "engine_run_id": run_id, "origin": origin,

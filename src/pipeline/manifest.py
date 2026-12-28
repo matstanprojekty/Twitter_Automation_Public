@@ -26,6 +26,14 @@ DEPENDENCIES = {
 }
 
 
+def technical_pass(validation):
+    return (isinstance(validation, dict)
+            and validation.get("technical_status") in ("PASS", "WARNING")
+            and validation.get("full_scope_checked") is True
+            and validation.get("required_checks_complete") is True
+            and validation.get("production_handoff_allowed") is False)
+
+
 def validate_manifest(document: dict) -> dict:
     record(document, "production_manifest",
            "schema_version project_id run_id topic language purpose audience target_format "

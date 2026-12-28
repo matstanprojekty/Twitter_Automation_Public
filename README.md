@@ -6,7 +6,9 @@
 
 Twitter Automation is building open infrastructure for turning a single idea into educational material that people can verify, revise, and reuse. The target workflow covers research, scripting, graphics, narration, subtitles, editing, quality assurance, and archiving. A person reviews the material and makes the final publication decision. The name reflects the project's original focus on Twitter. The architecture is designed for materials that can be used across platforms.
 
-This checkout contains five separately runnable MVP engines for research, scripting, graphics, audio, and video assembly. You can try the bilingual script demo or assemble a short video from synthetic inputs. See [Implementation status](#implementation-status) and [Run locally](#run-locally).
+The MVP includes seven separately runnable engines for research, scripting, graphics, audio, subtitles, video assembly, and quality assurance. The local Production Pipeline runs them in sequence, records operator approvals for research claims and the script, and performs full technical QA before presenting the material for owner review. You can try the bilingual NAS vs. SAN demonstration with synthetic inputs.
+
+Recording the owner's final decision and handing approved material to later stages are planned. LLM and OpenBot integration are future work. See [Implementation status](#implementation-status), [Run locally](#run-locally), and the [Production Pipeline guide](docs/PRODUCTION_PIPELINE.md).
 
 ## Motivation
 

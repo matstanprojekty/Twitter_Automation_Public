@@ -142,13 +142,21 @@ Każda rewizja jest osobnym katalogiem pod
 zawiera kopię manifestu, jego pierwotną ścieżkę i sumę, decyzję redakcyjną,
 stany prób, zależności, wejścia i wyniki. `production-report.json` zawiera
 podsumowanie statusów i gotowości do ręcznego przeglądu w chwili zapisu.
-Pole `revision` jest rosnące. W katalogu przebiegu `production-current.json`
-wskazuje zatwierdzoną rewizję przez numer, Production Run ID i SHA-256
-obu dokumentów. Każdy odczyt sprawdza wskaźnik, obie sumy, identyfikatory
-i zgodność raportu z indeksem. Brak lub niespójność danych blokuje odczyt
-i wznowienie. Wcześniejsze rewizje służą do diagnostyki. Bieżącą gotowość
-odczytuj poleceniem `report`. Przebiegi sprzed wprowadzenia wskaźnika
-wymagają nowego Production Run ID.
+Pole `revision` jest rosnące. Jedynym źródłem bieżącego stanu jest rejestr
+`production-state.sqlite3` w katalogu przebiegu. SQLite, przez moduł
+standardowy `sqlite3`, zapisuje identyfikator przebiegu, numer bieżącej
+rewizji i listę zatwierdzonych rewizji z SHA-256 obu dokumentów. Katalog
+bez wpisu na liście służy wyłącznie do diagnostyki przerwanego zapisu.
+Odczyt sprawdza wersję i spójność rejestru, powiązanie aktualnego wpisu
+z przebiegiem, obie sumy i zgodność raportu z indeksem. Brak lub
+uszkodzenie rejestru albo wskazanej rewizji blokuje odczyt i wznowienie.
+Bieżącą gotowość odczytuj poleceniem `report`.
+
+Przebiegi ze starszego MVP, w tym demonstracje ze wskaźnikiem
+`production-current.json`, pozostają do wglądu jako archiwum. Utwórz nowy
+przebieg z nowym Production Run ID lub ponownie uruchom demonstrację.
+Decyzję Script Approval trzeba zapisać dla nowego przebiegu. Odczyt nie
+odtwarza rejestru z katalogów ani ze starszego wskaźnika JSON.
 
 | Stan | Znaczenie |
 | --- | --- |
@@ -164,19 +172,26 @@ CLI zwraca `0` również przy zatrzymaniu na zwykłej bramce operatora, `1`
 przy błędzie polecenia lub zapisu, `2` przy etapie `failed` i `3` przy
 `stale`, jeśli brak błędu etapu. Indeks rozróżnia m.in.
 `INVALID_OR_MISSING_INPUT`, `EXECUTION_OR_VALIDATION_FAILED`, `INTERRUPTED`,
-`EVIDENCE_CHANGED`, `DEPENDENCY_NOT_CURRENT`, `QA_TECHNICAL_GATE`
-i `QA_PIPELINE_BINDING_MISMATCH`. Własne
+`EVIDENCE_CHANGED`, `DEPENDENCY_NOT_CURRENT`, `QA_TECHNICAL_GATE`,
+`QA_PIPELINE_BINDING_MISMATCH` i `QA_RESULT_MISMATCH`. Własne
 kody i raporty silników pozostają w ich katalogach. `diagnostic_entrypoint`
 jest dostępny po zwróceniu ścieżki przez silnik, także po późniejszym
 błędzie kontynuacji.
 
-Pipeline zapisuje i synchronizuje indeks, raport oraz nową treść wskaźnika.
-Następnie publikuje katalog rewizji przez zmianę nazwy i atomowo zastępuje
-wskaźnik. Zastąpienie wskaźnika zatwierdza rewizję. Przerwanie przed tym
-krokiem pozostawia bieżącą rewizję i może pozostawić katalog diagnostyczny
-bez odwołania. Następny zapis wybiera wolny numer, zachowując istniejące
-katalogi. Po błędzie lub przerwaniu zapisu decyzji odczytaj bieżący stan,
-aby potwierdzić, czy decyzja została zastosowana. Zapis `running`
+Zapis rezerwuje transakcję SQLite przez `BEGIN IMMEDIATE` i porównuje
+wersję odczytaną przez komendę z bieżącą. Nieaktualna próba zapisu kończy
+się błędem `STALE_STATE`. Pipeline zapisuje i synchronizuje indeks oraz
+raport, po czym publikuje katalog rewizji przez zmianę nazwy. Następnie
+w jednej transakcji dodaje wpis i przesuwa bieżącą rewizję. Dopiero
+`COMMIT` zatwierdza nowy stan. Przerwanie przed zatwierdzeniem pozostawia
+poprzedni stan i może pozostawić katalog bez wpisu w rejestrze. Po
+zatwierdzeniu następny odczyt używa nowej rewizji. Następny zapis wybiera
+wolny numer, zachowując istniejące katalogi. SQLite i system plików
+mają osobne gwarancje. Gdy zatwierdzone pliki są niedostępne, odczyt
+zostaje zablokowany zamiast wybierać starszą rewizję.
+
+Po błędzie lub przerwaniu zapisu decyzji odczytaj bieżący stan, aby
+potwierdzić, czy decyzja została zastosowana. Zapis `running`
 poprzedza wykonanie etapu. Po awarii procesu usuń pusty katalog `.lock` danego
 przebiegu dopiero po potwierdzeniu, że proces zakończył pracę. Następna
 komenda oznaczy zapisane `running` kodem `INTERRUPTED`. Wyniki pod
@@ -193,13 +208,14 @@ wejścia przed i po zaobserwowanym wykonaniu. Oznaczenie `produced` dotyczy
 wyniku z bieżącego wywołania silnika. `imported_observed` oznacza istniejący
 zweryfikowany pakiet Research z sumami zmierzonymi przy imporcie. Historyczne
 pochodzenie importu wymaga odrębnych dowodów. Pomiar zakłada zaufany dysk
-lokalny i stabilne pliki podczas działania komendy. Zapis rewizji jest
-atomowy, a wieloplikowe obserwacje zależności są wykonywane w kolejnych
-odczytach. Zależności i stan pozostają lokalne.
-Sumy i wskaźnik służą do wykrywania niespójności w zaufanym workspace.
-Celowe odtworzenie spójnego starszego stanu wraz z jego wskaźnikiem może
-cofnąć decyzje. Gwarancje po zaniku zasilania zależą od systemu plików
-i urządzenia.
+lokalny i stabilne pliki podczas działania komendy. Wieloplikowe
+obserwacje zależności są wykonywane w kolejnych odczytach. Zależności i
+stan pozostają lokalne. Rejestr i sumy wykrywają niespójności w zaufanym
+workspace. Celowe odtworzenie całego spójnego starszego workspace wraz
+z bazą SQLite może cofnąć decyzje. Zaufanie obejmuje plik rejestru.
+Zastąpienie go starszą kopią może przywrócić starszy stan, jeśli zgodne
+dokumenty rewizji nadal istnieją. Gwarancje po zaniku zasilania zależą
+od systemu plików i urządzenia.
 
 Pipeline dopuszcza do ręcznego przeglądu wynik `PASS` albo `WARNING`
 z `full_scope_checked` i `required_checks_complete` ustawionymi na `true`.
@@ -210,8 +226,13 @@ z konkretną próbą. Sprawdza ścieżkę i SHA-256 manifestu QA, projekt, języ
 przeznaczenie, komplet referencji i sumy artefaktów silników. Obejmuje to
 manifest montażu, MP4 i bieżące rekordy Research Approval. Indeks
 produkcyjny zapisuje także sumę dopuszczającego Script Approval i próbę
-bramki Research. `production_handoff_allowed`
-pozostaje `false`. Właściciel wykonuje przegląd materiału poza pipeline’em.
+bramki Research. Po ponownej walidacji pipeline porównuje zapisany status
+techniczny i flagi z wynikiem walidatora QA. Każda rozbieżność daje
+`QA_RESULT_MISMATCH`, oznacza QA jako `stale` i blokuje gotowość. Bieżąca
+rewizja pokazuje zweryfikowane wartości, a poprzednia zachowuje rozbieżny
+zapis do diagnostyki. `production_handoff_allowed` pozostaje `false`.
+Właściciel wykonuje przegląd poza pipeline’em. Rejestrowanie jego decyzji
+końcowej i dalsze przekazanie zaakceptowanego materiału są planowane.
 
 ## Demonstracja PL i EN
 
@@ -259,13 +280,13 @@ przeglądu z flagą `production_handoff_allowed: false`. Oba przebiegi
 zachowały Audio po błędzie napisów i wykryły `stale` po zmianie planszy.
 Dodatkowy audyt podmienionej planszy dał `FAIL` w obu językach.
 
-Poprawki po audycie 028A sprawdzono w 14 testach pipeline’u, w tym pięciu
-nowych testach z próbami podmiany rewizji, powiązań QA i decyzji redakcyjnej.
-Pełna regresja na Pythonie 3.14.0 zaliczyła 240 testów. Test CLI przeszedł
-od `create` do `report` i `validate`, a po cofnięciu decyzji oraz uszkodzeniu
-wskaźnika potwierdził blokadę. Osobna próba zakończenia procesu między
-zmianą nazwy rewizji a podmianą wskaźnika zachowała wynik silnika
-i zakończyła próbę stanem `INTERRUPTED` po odzyskaniu blokady.
+Poprawki 028A i 028B sprawdzono w 16 testach pipeline’u. Próby przerwania
+procesu przed i po `COMMIT` potwierdziły odpowiednio zachowanie wcześniejszego
+stanu i dostępność nowej rewizji. Testy obejmują też równoległą próbę
+nadpisania stanu, starszy wskaźnik po cofnięciu decyzji i rozbieżności QA
+po przeliczeniu sum. Pełna regresja na Pythonie 3.14.0 zaliczyła 242 testy.
+Test CLI objął obie decyzje operatora, pełne QA, blokadę rozbieżnego wyniku,
+jawne ponowienie, cofnięcie decyzji oraz odrzucenie uszkodzonej bazy.
 Sprawdzono gramatykę Pythona 3.13 w 61 plikach,
 `git diff --check`, końce linii LF oraz wzorce sekretów i prywatnych
 ścieżek w zmienionych plikach. Wyniki demonstracji znajdują się w
