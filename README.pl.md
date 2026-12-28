@@ -102,7 +102,7 @@ Media Production Engine MVP tworzy pakiet do ręcznego przeglądu. Wspólny etap
 | Script Production Engine | Wdrożone MVP | Walidacja ręcznie napisanych scen względem zatwierdzonego researchu i zapis lokalnego pakietu oczekującego na przegląd. [Silnik scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md) |
 | Subtitle Engine | Wdrożone MVP | Lokalne SRT i WebVTT z tekstów scen i plików WAV, z czasami szacowanymi lub podanymi przez operatora. Pakiet oczekuje na ręczny przegląd. [Silnik napisów](docs/SUBTITLE_ENGINE.md) |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
-| Quality Assurance Engine i końcowa akceptacja | Planowane | Zebranie kontroli technicznych i ustaleń redakcyjnych oraz zapis akceptacji gotowego materiału. |
+| Quality Assurance Engine | Wdrożone MVP | Kontroluje lokalne pakiety i wyrenderowane materiały, sprawdza ich integralność i aktualność oraz zapisuje ustalenia do ręcznego przeglądu. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
 | Archiwum i walidacja end-to-end | Planowane | Archiwizacja zatwierdzonych pakietów w kontrolowanym magazynie lokalnym i sprawdzenie pełnego przepływu dwujęzycznego od pojedynczego pomysłu. [Roadmapa](docs/ROADMAP.md) |
 
 Przy HEAD PR #1 `ca45cd9` ostatni przebieg Actions dla tego commita zaliczył cztery z pięciu zadań. Przeszły wszystkie cztery zadania testowe na Ubuntu i Windows z Pythonem 3.13 i 3.14. Zadanie bezpieczeństwa zakończyło się błędem z powodu znanej podatności Pillow. PR #1 pozostaje otwarty. Warunkiem scalenia jest usunięcie podatności Pillow, ponowienie audytu zależności oraz zaliczenie wymaganych kontroli CI. Workflow oczekuje na scalenie z `main`. [Przebieg Actions](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Zgłoszenie podatności Pillow](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
@@ -265,6 +265,19 @@ python -m src.audio.engine nas-san-elevenlabs.json --dry-run
 ```
 
 [Konfiguracja klucza, limity, prawa i porównanie PL/EN](docs/ELEVENLABS_INTEGRATION.md)
+
+### Quality Assurance Engine
+
+```powershell
+python -m src.qa.demo --workspace workspace/processing/qa-demo both
+python -m src.qa.engine --workspace workspace --manifest qa.json
+python -m src.qa.engine --workspace workspace --validate RUN_ID
+```
+
+Pierwsze polecenie uruchamia pokaz offline PL/EN. Dla istniejącego projektu
+zapisz w `workspace/input/` manifest QA z zakresem i referencjami do wybranych
+przebiegów. Wynik techniczny zachowuje ręczny przegląd i blokadę przekazania
+produkcyjnego. [Manifest, pakiet i kody wyjścia](docs/QUALITY_ASSURANCE_ENGINE.md)
 
 ### Konfiguracja
 

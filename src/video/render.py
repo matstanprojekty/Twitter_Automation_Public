@@ -1,31 +1,34 @@
 """Render ordered still-image scenes and inspect the resulting MP4."""
 
-import json
 import shutil
 import subprocess
 from fractions import Fraction
 from pathlib import Path
 
-from ..media_process import multimedia_env
-from .manifest import FPS, HEIGHT, SAMPLE_RATE, WIDTH, Manifest, ProductionError
+from ..media_process import (
+    MediaToolUnavailable, exit_error, launch_error, multimedia_env, multimedia_restricted, probe_document,
+)
+from .manifest import FPS, HEIGHT, SAMPLE_RATE, WIDTH, Manifest
 
 
 def tool_path(name: str) -> str:
     executable = shutil.which(name)
     if executable is None:
-        raise ProductionError(f"Brak narzędzia {name} w PATH")
+        raise MediaToolUnavailable("missing", f"Brak narzędzia {name} w PATH")
     return executable
 
 
 def run_tool(
     executable: str, arguments: list[str], cwd: Path, *, timeout: float | None = None,
+    restricted_env: bool = False,
 ) -> str:
+    restricted_env = restricted_env or multimedia_restricted()
     try:
         completed = subprocess.run(
             [executable, *arguments],
             cwd=cwd,
             stdin=subprocess.DEVNULL,
-            env=multimedia_env(),
+            env=multimedia_env(restricted=restricted_env),
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -33,10 +36,17 @@ def run_tool(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
-        raise ProductionError(f"{Path(executable).name}: przekroczony limit czasu {timeout} s") from exc
+        detail = None if restricted_env else f"{Path(executable).name}: przekroczony limit czasu {timeout} s"
+        raise launch_error(exc, detail) from None
+    except OSError as exc:
+        if not restricted_env:
+            raise
+        raise launch_error(exc) from None
     if completed.returncode:
-        detail = completed.stderr.strip()
-        raise ProductionError(f"{Path(executable).name}, kod {completed.returncode}: {detail}")
+        detail = None if restricted_env else (
+            f"{Path(executable).name}, kod {completed.returncode}: {completed.stderr.strip()}"
+        )
+        raise exit_error(completed.stderr, detail)
     return completed.stdout
 
 
@@ -75,15 +85,15 @@ def render_film(
         "-c:a", "aac", "-b:a", "192k", "-brand", "mp42", "-movflags", "+faststart",
         "-f", "mp4", str(destination.absolute()),
     ])
-    run_tool(ffmpeg, arguments, working_directory)
+    run_tool(ffmpeg, arguments, working_directory, timeout=120 if multimedia_restricted() else None)
 
 
 def probe_film(ffprobe: str, film: Path) -> dict:
     raw = run_tool(ffprobe, [
         "-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams",
         "-of", "json", str(film),
-    ], film.parent)
-    probe = json.loads(raw)
+    ], film.parent, timeout=30 if multimedia_restricted() else None)
+    probe = probe_document(raw)
     probe.get("format", {}).pop("filename", None)
     return probe
 

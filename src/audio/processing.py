@@ -5,8 +5,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from ..media_process import multimedia_env
-from ..video.manifest import SAMPLE_RATE, ProductionError
+from ..media_process import MediaToolUnavailable, exit_error, launch_error, multimedia_env, multimedia_restricted
+from ..video.manifest import SAMPLE_RATE
 
 TARGET_LUFS = -23
 TARGET_PEAK_DBTP = -2
@@ -16,7 +16,9 @@ MONO_48K = f"aformat=sample_rates={SAMPLE_RATE}:channel_layouts=mono"
 
 def ffmpeg_audio(
     ffmpeg: str, source: Path, arguments: list[str], *, input_format: str = "wav",
+    restricted_env: bool = False,
 ) -> str:
+    restricted_env = restricted_env or multimedia_restricted()
     try:
         result = subprocess.run(
             [
@@ -26,34 +28,42 @@ def ffmpeg_audio(
             ],
             cwd=source.parent,
             stdin=subprocess.DEVNULL,
-            env=multimedia_env(),
+            env=multimedia_env(restricted=restricted_env),
             capture_output=True,
             encoding="utf-8",
             errors="replace",
             timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ProductionError(f"FFmpeg ({source.name}): {exc}") from exc
+        detail = None if restricted_env else f"FFmpeg ({source.name}): {exc}"
+        raise launch_error(exc, detail) from None
     if result.returncode:
-        raise ProductionError(f"FFmpeg ({source.name}), kod {result.returncode}: {result.stderr.strip()}")
+        detail = None if restricted_env else (
+            f"FFmpeg ({source.name}), kod {result.returncode}: {result.stderr.strip()}"
+        )
+        raise exit_error(result.stderr, detail)
     return result.stderr
 
 
-def measure(ffmpeg: str, source: Path) -> dict[str, float]:
+def measure(ffmpeg: str, source: Path, *, restricted_env: bool = False) -> dict[str, float]:
+    restricted_env = restricted_env or multimedia_restricted()
     log = ffmpeg_audio(
-        ffmpeg, source, ["-af", f"{MONO_48K},{LOUDNESS_FILTER}:print_format=json", "-f", "null", "-"]
+        ffmpeg, source, ["-af", f"{MONO_48K},{LOUDNESS_FILTER}:print_format=json", "-f", "null", "-"],
+        restricted_env=restricted_env,
     )
     match = re.search(r'\{\s*"input_i".*?\}', log, re.DOTALL)
     if match is None:
-        raise ProductionError(f"FFmpeg nie zmierzył głośności: {source.name}")
+        detail = None if restricted_env else f"FFmpeg nie zmierzył głośności: {source.name}"
+        raise MediaToolUnavailable("response", detail)
     try:
         data = json.loads(match[0])
         return {
             key: float(data[key])
             for key in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
         }
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ProductionError(f"Niepoprawny pomiar FFmpeg: {source.name}") from exc
+    except (KeyError, TypeError, ValueError):
+        detail = None if restricted_env else f"Niepoprawny pomiar FFmpeg: {source.name}"
+        raise MediaToolUnavailable("response", detail) from None
 
 
 def normalize(ffmpeg: str, source: Path, destination: Path, measured: dict[str, float]) -> None:

@@ -102,7 +102,7 @@ The media MVP produces a package for manual review. A shared QA stage and a fina
 | Script Production Engine | Implemented MVP | Validate manually authored scenes against approved research and save an offline package pending review. [Script Engine](docs/SCRIPT_PRODUCTION_ENGINE.md) |
 | Subtitle Engine | Implemented MVP | Generate offline SRT and WebVTT from scene text and local WAV, using estimated or operator-provided timing. Each package waits for manual review. [Subtitle Engine](docs/SUBTITLE_ENGINE.md) |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
-| Quality Assurance Engine and final approval gate | Planned | Consolidate technical checks and editorial findings, and record approval of the finished material. |
+| Quality Assurance Engine | Implemented MVP | Check local production packages and rendered media, track integrity and stale evidence, and save findings for manual review. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
 | Archive and end-to-end validation | Planned | Archive approved packages in controlled local storage and verify the full bilingual workflow from a single idea. [Roadmap](docs/ROADMAP.md) |
 
 At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of five jobs. All four Linux and Windows test jobs across Python 3.13 and 3.14 passed. The security job failed because of a known Pillow vulnerability. PR #1 remains open. Merging it requires fixing the Pillow vulnerability, rerunning the dependency audit, and passing the required CI checks. The workflow is pending merge and is outside the `main` baseline described here. [Actions run](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Pillow advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
@@ -223,6 +223,19 @@ python -m src.audio.engine nas-san-elevenlabs.json --dry-run
 ```
 
 [Key configuration, limits, usage rights, and the PL/EN comparison](docs/ELEVENLABS_INTEGRATION.md)
+
+### Quality Assurance Engine
+
+```powershell
+python -m src.qa.demo --workspace workspace/processing/qa-demo both
+python -m src.qa.engine --workspace workspace --manifest qa.json
+python -m src.qa.engine --workspace workspace --validate RUN_ID
+```
+
+Use the first command for the offline PL/EN demonstration. For an existing
+project, save a QA manifest under `workspace/input/` with the scope and
+references to the selected runs. Technical results retain manual review
+and block production handoff. [Manifest, package and exit codes](docs/QUALITY_ASSURANCE_ENGINE.md)
 
 ### Configuration
 
