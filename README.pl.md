@@ -103,6 +103,7 @@ Media Production Engine MVP tworzy pakiet do ręcznego przeglądu. Wspólny etap
 | Subtitle Engine | Wdrożone MVP | Lokalne SRT i WebVTT z tekstów scen i plików WAV, z czasami szacowanymi lub podanymi przez operatora. Pakiet oczekuje na ręczny przegląd. [Silnik napisów](docs/SUBTITLE_ENGINE.md) |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
 | Quality Assurance Engine | Wdrożone MVP | Kontroluje lokalne pakiety i wyrenderowane materiały, sprawdza ich integralność i aktualność oraz zapisuje ustalenia do ręcznego przeglądu. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
+| Production Pipeline | Wdrożone MVP | Uruchamia siedem lokalnych silników z decyzjami operatora, wznawianiem przebiegu i pełnym QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archiwum i walidacja end-to-end | Planowane | Archiwizacja zatwierdzonych pakietów w kontrolowanym magazynie lokalnym i sprawdzenie pełnego przepływu dwujęzycznego od pojedynczego pomysłu. [Roadmapa](docs/ROADMAP.md) |
 
 Przy HEAD PR #1 `ca45cd9` ostatni przebieg Actions dla tego commita zaliczył cztery z pięciu zadań. Przeszły wszystkie cztery zadania testowe na Ubuntu i Windows z Pythonem 3.13 i 3.14. Zadanie bezpieczeństwa zakończyło się błędem z powodu znanej podatności Pillow. PR #1 pozostaje otwarty. Warunkiem scalenia jest usunięcie podatności Pillow, ponowienie audytu zależności oraz zaliczenie wymaganych kontroli CI. Workflow oczekuje na scalenie z `main`. [Przebieg Actions](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Zgłoszenie podatności Pillow](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
@@ -278,6 +279,21 @@ Pierwsze polecenie uruchamia pokaz offline PL/EN. Dla istniejącego projektu
 zapisz w `workspace/input/` manifest QA z zakresem i referencjami do wybranych
 przebiegów. Wynik techniczny zachowuje ręczny przegląd i blokadę przekazania
 produkcyjnego. [Manifest, pakiet i kody wyjścia](docs/QUALITY_ASSURANCE_ENGINE.md)
+
+### Production Pipeline
+
+Lokalny pipeline uruchamia siedem silników na przygotowanych wejściach.
+Zatrzymuje się na decyzjach o twierdzeniach i scenariuszu, sprawdza aktualność
+zależności przy wznowieniu i kieruje pakiet do właściciela po pełnym QA.
+
+```powershell
+python -m src.pipeline.engine --workspace workspace create production.json
+python -m src.pipeline.engine --workspace workspace run RUN_ID
+python -m src.pipeline.demo --workspace workspace/processing/pipeline-demo both --simulate-operator
+```
+
+Automatyczna demonstracja NAS vs. SAN używa syntetycznych WAV i symulowanych
+decyzji. [Kontrakty i polecenia operatora](docs/PRODUCTION_PIPELINE.md)
 
 ### Konfiguracja
 
