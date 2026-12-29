@@ -6,7 +6,9 @@
 
 Twitter Automation rozwija otwartą infrastrukturę, która ma przekształcać jeden pomysł w materiał edukacyjny, który można zweryfikować, poprawić i wykorzystać ponownie. Docelowy proces obejmuje research, scenariusz, grafikę, narrację, napisy, montaż, kontrolę jakości i archiwizację. Człowiek ocenia materiał i podejmuje ostateczną decyzję o publikacji. Nazwa nawiązuje do pierwotnego przeznaczenia projektu związanego z Twitterem. Architektura jest projektowana z myślą o materiałach używanych na różnych platformach.
 
-Ta wersja zawiera pięć niezależnie uruchamianych modułów MVP do researchu, scenariusza, grafiki, audio i montażu wideo. Można uruchomić dwujęzyczną demonstrację scenariusza lub zmontować krótki film z danych syntetycznych. Zobacz [Stan implementacji](#stan-implementacji) i [Uruchomienie lokalne](#uruchomienie-lokalne).
+MVP obejmuje siedem niezależnie uruchamianych silników do researchu, scenariusza, grafiki, audio, napisów, montażu wideo i kontroli jakości. Lokalny Production Pipeline uruchamia je sekwencyjnie, zapisuje decyzje operatora o twierdzeniach i scenariuszu oraz wykonuje pełne techniczne QA przed przekazaniem materiału właścicielowi do przeglądu. Można uruchomić dwujęzyczną demonstrację NAS vs. SAN z danymi syntetycznymi.
+
+Zapis końcowej decyzji właściciela i dalsze przekazanie zaakceptowanego materiału są planowane. Integracja modeli LLM, OpenBot i agentów AI pozostaje przyszłym etapem. Zobacz [Stan implementacji](#stan-implementacji), [Uruchomienie lokalne](#uruchomienie-lokalne) i [dokumentację Production Pipeline](docs/PRODUCTION_PIPELINE.md).
 
 ## Motywacja
 
@@ -31,7 +33,7 @@ Wygenerowane wyjaśnienia mogą zawierać przekonująco brzmiące błędy. Recen
 - **Modułowa architektura.** Każdy silnik ma określone zadanie, kontrakty wejścia i wyjścia oraz kryteria walidacji. Obecne silniki grafiki i audio tworzą indeksy, które można wykorzystać w manifeście wideo. Ich wyniki można sprawdzić przed montażem.
 - **Powtarzalność.** Wersjonowane manifesty i uporządkowane dane zapisują, z czego składał się przebieg. Zachowanie materiałów wejściowych i odpowiednich wersji narzędzi oraz modeli pozwala powtórzyć przebieg w kontrolowany sposób. Wyniki mogą zależeć od modelu, dostawcy i wersji narzędzia.
 - **Poprawność merytoryczna.** Research Engine łączy dostarczone twierdzenia z kopiami źródeł, dokładnymi cytatami i decyzjami recenzenta. Kontrole integralności i cytatów sprawdzają zgodność zapisanych dowodów z lokalnymi materiałami. Recenzent ocenia jakość źródeł, interpretację oraz to, czy dowody uzasadniają twierdzenie.
-- **Selektywne ponowne generowanie.** Już dziś można ponownie uruchomić pojedynczy silnik i połączyć nowy wynik z dotychczasowymi materiałami, np. zmontować poprawioną planszę z pierwotną narracją. Automatyczne śledzenie zależności, planowanie ponownych przebiegów dla konkretnych scen i unieważnianie nieaktualnych przeglądów to przyszłe prace.
+- **Selektywne ponowne generowanie.** Pipeline śledzi zależności etapów, wykorzystuje aktualne wyniki i po zmianie wejść unieważnia zależne wyniki oraz gotowość do przeglądu. Planowanie ponownych przebiegów dla pojedynczych scen pozostaje przyszłym etapem.
 - **Lokalna i hybrydowa AI.** Lokalne przetwarzanie obejmuje dziś research dostarczonych tekstów, grafikę, syntezę mowy Piper i montaż wideo. Docelowy projekt przewiduje lokalne modele językowe dostępne przez API inferencyjne i opcjonalne modele chmurowe do zatwierdzonych zastosowań.
 - **Niezależność od dostawców.** Etapy produkcji wymieniają manifesty i artefakty. Wywołania charakterystyczne dla dostawcy pozostają w adapterach, tak jak w obsłudze Piper i ElevenLabs. Wymienny interfejs modeli językowych i hybrydowy dobór modeli są w planach.
 - **Kontrola kosztów.** Przebiegi lokalne pozwalają uniknąć opłat za wywołania w chmurze. Adapter ElevenLabs może policzyć planowane żądania i oszacować zużycie kredytów offline. Rzeczywista synteza wymaga wyraźnej zgody i włączenia opcji w CLI. Szacunek służy do wstępnej kontroli, a limity klucza po stronie dostawcy pozostają ważne. MVP nie ma wspólnego mechanizmu budżetowego ani gwarantowanego limitu kosztu pojedynczego żądania.
@@ -58,37 +60,37 @@ Tabela opisuje typowe sposoby pracy. Możliwości zależą od produktu, konfigur
 
 ## Architektura systemu
 
-Silniki i etapy przeglądu obrysowane linią ciągłą odpowiadają wdrożonym funkcjom. Przerywany obrys oznacza etapy planowane. Strzałki pokazują docelowe połączenia. Operator uruchamia silniki oddzielnie. Pakiety scenariusza zatrzymują się na etapie oczekiwania na ręczny przegląd. Rozwijane CI dotyczy zmian w repozytorium i pozostaje poza procesem produkcji.
+Węzły obrysowane linią ciągłą pokazują wdrożony lokalny pipeline i bramki przeglądu. Przerywany obrys oznacza etapy planowane. Pipeline uruchamia etapy sekwencyjnie, a każdy silnik można również uruchomić oddzielnie. CI dotyczy zmian w repozytorium i pozostaje poza procesem produkcji.
 
 ```mermaid
 flowchart TD
-    Idea["Pomysł użytkownika"] --> Orchestrator["Orkiestrator (planowany)"]
-    Orchestrator --> Research["Research Engine (MVP)"]
+    Inputs["Przygotowane dane wejściowe"] --> Pipeline["Lokalny Production Pipeline (MVP)"]
+    Pipeline --> Research["Research Engine (MVP)"]
     Research --> ResearchReview["Akceptacja researchu przez człowieka (MVP)"]
     ResearchReview --> Script["Script Production Engine (MVP)"]
-    Script --> ScriptReview["Oczekiwanie na przegląd scenariusza"]
-    ScriptReview -.-> Graphics["Graphic Production Engine (MVP)"]
-    ScriptReview -.-> Audio["Audio Production Engine (MVP)"]
-    Script -->|Sceny robocze| Subtitles["Subtitle Engine (MVP)"]
-    Audio --> Subtitles
-    Subtitles --> SubtitleReview["Napisy do ręcznego przeglądu"]
-    Graphics --> Media["Media Production Engine (MVP)"]
-    Audio --> Media
-    SubtitleReview -.-> Media
-    Media --> QA["Quality Assurance Engine (planowany)"]
-    QA --> Final["Końcowa akceptacja przez człowieka (planowany etap)"]
-    Final --> Archive["Archiwum (planowane)"]
-    Final --> Publish["Ręczna publikacja (decyzja i działanie człowieka)"]
+    Script --> ScriptReview["Ręczna akceptacja scenariusza (MVP)"]
+    ScriptReview --> Graphics["Graphic Production Engine (MVP)"]
+    ScriptReview --> Audio["Audio Production Engine (MVP)"]
+    Graphics --> Assembly["Manifest montażu"]
+    Audio --> Assembly
+    Assembly --> Subtitles["Subtitle Engine (MVP)"]
+    Assembly --> Media["Media Production Engine (MVP)"]
+    Subtitles -->|Kolejność etapów| Media
+    Media --> QA["Quality Assurance Engine (MVP)"]
+    QA --> Review["Przegląd właściciela (MVP)"]
+    Review -.-> Final["Zapis końcowej decyzji właściciela (planowany)"]
+    Final -.-> Handoff["Przekazanie produkcyjne (planowane)"]
+    Handoff -.-> Archive["Archiwum (planowane)"]
     CI["GitHub Actions CI (w trakcie wdrażania, PR #1)"]
     classDef mvp stroke-width:2px
     classDef planned stroke-dasharray:5 4
     classDef inProgress stroke-width:3px,stroke-dasharray:2 2
-    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Subtitles,SubtitleReview,Media mvp
-    class Orchestrator,QA,Final,Archive planned
+    class Pipeline,Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Assembly,Subtitles,Media,QA,Review mvp
+    class Final,Handoff,Archive planned
     class CI inProgress
 ```
 
-Media Production Engine MVP tworzy pakiet do ręcznego przeglądu. Wspólny etap QA i zapis końcowej akceptacji warunkujący dalsze przekazanie materiału są w planach. [Architektura i przepływ danych](docs/ARCHITECTURE.md)
+Wspólny etap QA waliduje pakiet produkcyjny, zanim pipeline przedstawi MP4 i osobne pliki napisów do ręcznego przeglądu. Zapis końcowej decyzji właściciela i kontrola dalszego przekazania materiału są planowane. [Architektura i przepływ danych](docs/ARCHITECTURE.md)
 
 ## Stan implementacji
 
@@ -103,6 +105,7 @@ Media Production Engine MVP tworzy pakiet do ręcznego przeglądu. Wspólny etap
 | Subtitle Engine | Wdrożone MVP | Lokalne SRT i WebVTT z tekstów scen i plików WAV, z czasami szacowanymi lub podanymi przez operatora. Pakiet oczekuje na ręczny przegląd. [Silnik napisów](docs/SUBTITLE_ENGINE.md) |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
 | Quality Assurance Engine | Wdrożone MVP | Kontroluje lokalne pakiety i wyrenderowane materiały, sprawdza ich integralność i aktualność oraz zapisuje ustalenia do ręcznego przeglądu. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
+| Production Pipeline | Wdrożone MVP | Uruchamia siedem lokalnych silników z decyzjami operatora, wznawianiem przebiegu i pełnym QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archiwum i walidacja end-to-end | Planowane | Archiwizacja zatwierdzonych pakietów w kontrolowanym magazynie lokalnym i sprawdzenie pełnego przepływu dwujęzycznego od pojedynczego pomysłu. [Roadmapa](docs/ROADMAP.md) |
 
 Przy HEAD PR #1 `ca45cd9` ostatni przebieg Actions dla tego commita zaliczył cztery z pięciu zadań. Przeszły wszystkie cztery zadania testowe na Ubuntu i Windows z Pythonem 3.13 i 3.14. Zadanie bezpieczeństwa zakończyło się błędem z powodu znanej podatności Pillow. PR #1 pozostaje otwarty. Warunkiem scalenia jest usunięcie podatności Pillow, ponowienie audytu zależności oraz zaliczenie wymaganych kontroli CI. Workflow oczekuje na scalenie z `main`. [Przebieg Actions](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Zgłoszenie podatności Pillow](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
@@ -115,9 +118,9 @@ Przy HEAD PR #1 `ca45cd9` ostatni przebieg Actions dla tego commita zaliczył cz
 2. **Scenariusz.** Powiąż polski i angielski szkic z tym samym zatwierdzonym researchem demonstracyjnym. Obie wersje mają sześć scen o wspólnych identyfikatorach. Oceń narrację i instrukcje wizualne ręcznie. [Demonstracja scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md#demonstracja-nas-vs-san)
 3. **Grafika i narracja.** Wyrenderuj plansze z polskiego i angielskiego manifestu. Uruchom każdy manifest audio z pasującym tekstem i głosem. Sprawdź wymowę terminów takich jak NAS, SAN i iSCSI w obu językach. Repozytorium zawiera przykłady grafiki i audio w obu wersjach. Angielską demonstrację z Piper zaakceptowano po ręcznym przeglądzie. Wymowa angielskich terminów w polskiej narracji wymaga dalszej pracy. [Audyt wymowy](docs/AUDIO_PRONUNCIATION_AUDIT.md)
 4. **Napisy.** Uruchom dwujęzyczną demonstrację na syntetycznej ciszy WAV lub przygotuj lokalny pakiet do przeglądu z tekstu scen i odpowiadających im nagrań. [Demonstracja napisów](docs/SUBTITLE_ENGINE.md#demonstracja-nas-vs-san)
-5. **Montaż i przegląd.** Zmontuj każdy MP4 z indeksów grafiki i audio w tym samym języku i przeczytaj raport techniczny. Oceń wyjaśnienia, wymowę, napisy, czytelność plansz i tempo w obu wersjach. Integracja napisów z rendererem, wspólne QA i archiwizacja są w planach. Po końcowej akceptacji właściciel może opublikować materiał ręcznie.
+5. **Montaż, QA i przegląd.** Zmontuj każdy MP4 z indeksów grafiki i audio w tym samym języku. Przed przeglądem właściciela pipeline uruchamia wspólne QA dla MP4, oddzielnych napisów i wcześniejszych pakietów. Oceń wyjaśnienia, wymowę, synchronizację napisów, czytelność plansz i tempo w obu wersjach. Integracja napisów z rendererem i archiwizacja są w planach. Po końcowej akceptacji właściciel może opublikować materiał ręcznie.
 
-Przykłady pokazują poszczególne etapy i przekazywanie zasobów do montażu. Pełny przebieg od jednego pomysłu przez produkcję i ocenę dwóch wersji językowych aż po archiwizację pozostaje przyszłym testem end-to-end.
+Przykłady można uruchamiać jako poszczególne etapy lub lokalny pipeline z przygotowanymi danymi. Pełny przebieg od jednego pomysłu po planowane archiwum obu wersji językowych pozostaje przyszłym testem end-to-end.
 
 ### Inne przykłady
 
@@ -126,11 +129,11 @@ Przykłady pokazują poszczególne etapy i przekazywanie zasobów do montażu. P
 - **Szkolenia dla organizacji.** Przygotuj moduły wdrożeniowe z kontrolowanymi źródłami, wyznaczonymi recenzentami i wersjonowanymi wydaniami do późniejszej aktualizacji.
 - **Krótkie filmy edukacyjne do mediów społecznościowych.** Wykorzystaj zatwierdzone twierdzenia i grafiki w skrócie z układem dostosowanym do kanału. Oceń układ i przyszłe warianty napisów przed publikacją.
 
-Wspólne manifesty, motywy i stałe identyfikatory scen ułatwiają zachowanie spójności rozbudowywanej serii. Po zmianie diagramu operator może wyrenderować go ponownie, zachować dotychczasową narrację i sprawdzić zaktualizowany montaż. Automatyczny wybór etapów do ponowienia jest w planach.
+Wspólne manifesty, motywy i stałe identyfikatory scen ułatwiają zachowanie spójności rozbudowywanej serii. Po zmianie diagramu pipeline oznacza zależne etapy jako nieaktualne i przy jawnym ponowieniu może wykorzystać aktualną narrację.
 
 ## Infrastruktura, bezpieczeństwo i jakość
 
-- **Inferencja i orkiestracja.** Docelowa architektura wykorzystuje API lokalnych serwerów inferencyjnych i zatwierdzonych modeli chmurowych. OpenBot ma koordynować silniki i etapy akceptacji. Planowany dobór modeli może uwzględniać wrażliwość danych, jakość i budżet.
+- **Inferencja i orkiestracja.** Lokalny pipeline koordynuje silniki i bramki akceptacji. Przyszłe integracje z OpenBot, agentami AI i API inferencyjnymi mogą dodać modele lokalne i zatwierdzone modele chmurowe, z doborem według wrażliwości danych, jakości i budżetu.
 - **Mowa i multimedia.** Piper zapewnia lokalną syntezę mowy. Opcjonalny adapter REST ElevenLabs umożliwia oszacowanie zużycia offline i wymaga wyraźnego włączenia przed rzeczywistym wywołaniem. FFmpeg i FFprobe służą do konwersji, montażu i inspekcji technicznej mediów.
 - **Przechowywanie.** Obecny workspace działa lokalnie i wymaga zaufanych procesów z prawami zapisu. Planowane archiwum może używać lokalnego magazynu lub NAS z kontrolą dostępu, kopiami zapasowymi, zasadami retencji i procedurą odtwarzania.
 - **Kontrole jakości i bezpieczeństwa.** Lokalne testy automatyczne korzystają z syntetycznych materiałów i mocków HTTP. Uzupełnia je niezależny Code Review. PR #1 wprowadza na swojej gałęzi testy w GitHub Actions, skanowanie sekretów, audyt zależności i walidację workflow. Ocenę merytoryczną źródeł i gotowych materiałów prowadzą recenzenci na podstawie ustaleń z researchu i kontroli technicznych.
@@ -190,7 +193,7 @@ python -m src.script.engine produce my-script.json
 python -m src.script.engine validate SCRIPT_RUN_ID
 ```
 
-Indeks trafia do `workspace/output/script/`. Walidacja ponownie sprawdza pakiet badawczy i decyzje wykorzystane w scenariuszu. Scenariusz oczekuje na ręczny przegląd. [Kontrakt i dwujęzyczna demonstracja](docs/SCRIPT_PRODUCTION_ENGINE.md)
+Indeks trafia do `workspace/output/script/`. Walidacja ponownie sprawdza pakiet badawczy i decyzje wykorzystane w scenariuszu. Pakiet scenariusza oczekuje na ręczny przegląd. W pipeline operator zapisuje decyzję poleceniem `decide-script`. [Kontrakt i dwujęzyczna demonstracja](docs/SCRIPT_PRODUCTION_ENGINE.md)
 
 ### Uruchamianie Media Production Engine
 
@@ -279,6 +282,24 @@ zapisz w `workspace/input/` manifest QA z zakresem i referencjami do wybranych
 przebiegów. Wynik techniczny zachowuje ręczny przegląd i blokadę przekazania
 produkcyjnego. [Manifest, pakiet i kody wyjścia](docs/QUALITY_ASSURANCE_ENGINE.md)
 
+### Production Pipeline
+
+Lokalny pipeline uruchamia siedem silników na przygotowanych wejściach.
+Zatrzymuje się na decyzjach o twierdzeniach i scenariuszu, sprawdza aktualność
+zależności przy wznowieniu i kieruje pakiet do właściciela po pełnym QA.
+
+```powershell
+python -m src.pipeline.engine --workspace workspace create production.json
+python -m src.pipeline.engine --workspace workspace run RUN_ID
+python -m src.pipeline.demo --workspace workspace/processing/pipeline-demo both --simulate-operator
+```
+
+Automatyczna demonstracja NAS vs. SAN używa syntetycznych WAV i symulowanych
+decyzji. Raport pipeline’u pokazuje ponownie zweryfikowany status QA i flagi
+kompletności. Gdy weryfikacja jest niedostępna, raport zwraca `qa: null`,
+a kod etapu QA wyjaśnia blokadę.
+[Kontrakty i polecenia operatora](docs/PRODUCTION_PIPELINE.md)
+
 ### Konfiguracja
 
 Demonstracje lokalne działają bez `.env`. Plik `.env.example` pokazuje nazwy
@@ -292,7 +313,7 @@ materiały robocze przechowuj zgodnie z [zasadami bezpieczeństwa](docs/SECURITY
 python -m unittest discover -s tests -v
 ```
 
-Zestaw podstawowy obejmuje 139 testów i używa lokalnego FFmpeg/FFprobe
+Zestaw testów używa lokalnego FFmpeg/FFprobe
 oraz odpowiedzi HTTP z mocków. Na Windows test rzeczywistego dowiązania
 symbolicznego może zostać pominięty z powodu uprawnień. Cztery testy
 lokalnej syntezy Piper uruchamia się osobno po wskazaniu istniejącej
@@ -303,8 +324,7 @@ instalacji i modeli. [Testy Piper](docs/AUDIO_PRODUCTION_ENGINE.md#testy-i-zakre
 - `agents/` — zakres odpowiedzialności i materiały dla ról agentów.
 - `config/` — ustawienia projektu i środowisk.
 - `workflows/` — definicje przyszłych, kontrolowanych przepływów.
-- `src/` — moduły researchu (`src/research/`), grafiki (`src/graphics/`),
-  narracji (`src/audio/`) i wideo (`src/video/`).
+- `src/` — siedem silników produkcyjnych oraz lokalny pipeline.
 - `templates/` — szablony infografik, filmów i miniaturek.
 - `prompts/` — prompty i instrukcje agentów.
 - `tests/` — testy automatyczne i generator lokalnych materiałów testowych.

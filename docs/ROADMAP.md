@@ -26,8 +26,9 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 - Script Production Engine MVP korzysta z Research Package v2 i Research
   Approval v1. Waliduje ręczne szkice i przygotowuje pakiet oczekujący na
   ręczny przegląd. [Kontrakt i demonstracja PL/EN](SCRIPT_PRODUCTION_ENGINE.md)
-- Zaprojektować zapis akceptacji scenariusza i kontrolowane przekazanie do
-  grafiki, audio i montażu.
+- Production Pipeline MVP zapisuje wersjonowaną decyzję redakcyjną i
+  warunkuje nią wykonanie grafiki, audio i montażu.
+  [Kontrakt decyzji i wznowienie](PRODUCTION_PIPELINE.md)
 - Rozbudować rejestr sprzeczności o strukturalne relacje między
   twierdzeniami i dowodami.
 - Przed współdzielonym zapisem przez niezaufane procesy przechodzić po
@@ -56,9 +57,9 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 - Quality Assurance Engine MVP sprawdza wybrane przebiegi, zapisuje lokalny
   pakiet QA i może ponowić kontrolę po zmianie zależności.
   [Kontrakt i demonstracja](QUALITY_ASSURANCE_ENGINE.md)
-- W przyszłym Production Pipeline przekazywać identyfikatory i sumy z chwili
-  wytworzenia artefaktów. Przed przekazaniem ponawiać walidację pełnego QA
-  i wymagać odrębnej decyzji właściciela.
+- Lokalny Production Pipeline MVP przekazuje identyfikatory i sumy artefaktów,
+  ponawia walidację pełnego QA i kieruje kompletny pakiet do ręcznego przeglądu.
+  [Demonstracja PL/EN](PRODUCTION_PIPELINE.md#demonstracja-pl-i-en)
 - Zaprojektować lokalny forced alignment i ocenić dokładność na referencyjnych
   nagraniach PL i EN. Rozpoznawanie mowy i podłączenie zatwierdzonych
   napisów do montażu wymagają osobnych etapów.
@@ -81,6 +82,8 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   kontroli limitów po stronie dostawcy.
 - Zaplanować OpenBot Integration z kontrolowanym przekazywaniem pakietów,
   dostawców wyszukiwania i dokumentów oraz RAG odwołujący się do zakresów źródeł.
+  Zachować obowiązkowe bramki Production Pipeline przy zlecaniu przebiegów
+  przez OpenBot.
 - Wydzielić pozyskiwanie dokumentów z zewnętrznych systemów, wraz z zapisem
   pochodzenia i kontrolą dostępu. Zachować interfejs analityczny LLM osobno
   od `SourceProvider`.

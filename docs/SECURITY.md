@@ -116,6 +116,23 @@ Sumy referencyjne PNG pochodzą ze źródła wskazanego przez operatora.
 Wyniki są przeznaczone do ręcznego przeglądu.
 [Limity, aktualność i model zaufania QA](QUALITY_ASSURANCE_ENGINE.md)
 
+### Production Pipeline
+
+- Uruchamiaj go w zaufanym lokalnym workspace. Procesy pipeline’u blokują
+  współbieżne komendy dla tego samego Production Run ID. Podczas walidacji
+  i wykonania wstrzymaj zapisy innych procesów do używanych wejść i decyzji.
+- Używaj bieżącego raportu po rewalidacji. Historyczne rewizje utrwalają
+  stan w chwili zapisu. SHA-256 wiąże artefakty i decyzje z ich
+  zaobserwowanymi wersjami, a tożsamość operatora opiera się na lokalnej
+  kontroli dostępu. Import Research zachowuje osobne oznaczenie pochodzenia.
+- Rejestruj decyzję redakcyjną jawnym poleceniem z SHA-256 przejrzanego
+  indeksu. Zmiany zatwierdzonych wejść lub decyzji blokują zależne wyniki.
+  Pakiet po pełnym QA pozostaje w ręcznym przeglądzie właściciela.
+- Pipeline dopuszcza lokalnego Piper i syntetyczne WAV na danych
+  demonstracyjnych. Przekazuje procesom multimedialnym ograniczony zestaw
+  zmiennych środowiska. Diagnostykę oraz dane wejściowe przechowuj lokalnie.
+  [Integralność, bramki i granice MVP](PRODUCTION_PIPELINE.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git

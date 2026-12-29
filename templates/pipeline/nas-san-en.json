@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "project_id": "nas-san-demo",
+  "run_id": "00000000000000000000000000000002",
+  "topic": "Network Attached Storage vs. Storage Area Network",
+  "language": "en-US",
+  "purpose": "demonstration",
+  "audience": "Learners new to IT infrastructure",
+  "target_format": "educational_video",
+  "inputs": {
+    "research": "research.json",
+    "script": "script-draft.json",
+    "graphics": "graphics.json",
+    "audio": "audio-settings.json",
+    "subtitles": "subtitle-settings.json"
+  },
+  "required_stages": ["research", "script", "graphics", "audio", "subtitles", "media", "qa"],
+  "required_approvals": ["research_review", "script_review", "final_review"]
+}

@@ -32,6 +32,10 @@ przebiegów. Sprawdza kontrakty, integralność, zależności i media. Zapisuje
 wersjonowany indeks, raport, ustalenia i rekord przeglądu.
 [Kontrakt QA i demonstracja PL/EN](QUALITY_ASSURANCE_ENGINE.md)
 
+Production Pipeline spina siedem silników stałym lokalnym grafem.
+Rejestruje wejścia, wyniki i decyzje w osobnych rewizjach przebiegu.
+[Kontrakt i mapa przepływu](PRODUCTION_PIPELINE.md)
+
 ## Komponenty i odpowiedzialności
 
 - **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
@@ -101,8 +105,9 @@ walidacja sprawdza aktualny stan researchu. Silnik zapisuje scenariusz,
 indeks, raport i rekord ręcznego przeglądu w jednym katalogu przebiegu
 `workspace/output/script/<run_id>/`, przenoszonym atomowo po zakończeniu
 zapisu. Identyfikatory, język i kolejność scen przygotowują dane dla
-przyszłych manifestów grafiki, audio i montażu. Pakiet zatrzymuje się
-ze statusem `blocked_pending_script_review`.
+manifestów grafiki, audio i montażu. Pakiet zachowuje status
+`blocked_pending_script_review`. Production Pipeline zapisuje odrębną
+decyzję redakcyjną powiązaną z wersją pakietu i decyzjami Research.
 
 ### Przekazanie plansz do montażu
 
@@ -162,6 +167,11 @@ porównuje metadane między silnikami. Wyniki trafiają do
 `workspace/output/qa/<run-id>/` po walidacji zapisu i ponownym sprawdzeniu
 zależności. Zmiana źródeł lub decyzji wymaga ponownej walidacji. QA zachowuje
 bieżące blokady przeglądu i nie przyznaje uprawnień do produkcji.
+
+Pipeline dostarcza pełny zakres referencji QA, w tym SHA-256 plansz z chwili
+ich wytworzenia i wspólny manifest montażu dla Subtitle oraz Media. Przed
+ręcznym przeglądem ponawia walidację pełnego pakietu. Niezależne silniki
+zachowują swoje kontrakty i własną diagnostykę.
 
 ### Wersje językowe treści
 

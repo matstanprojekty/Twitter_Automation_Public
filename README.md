@@ -6,7 +6,9 @@
 
 Twitter Automation is building open infrastructure for turning a single idea into educational material that people can verify, revise, and reuse. The target workflow covers research, scripting, graphics, narration, subtitles, editing, quality assurance, and archiving. A person reviews the material and makes the final publication decision. The name reflects the project's original focus on Twitter. The architecture is designed for materials that can be used across platforms.
 
-This checkout contains five separately runnable MVP engines for research, scripting, graphics, audio, and video assembly. You can try the bilingual script demo or assemble a short video from synthetic inputs. See [Implementation status](#implementation-status) and [Run locally](#run-locally).
+The MVP includes seven separately runnable engines for research, scripting, graphics, audio, subtitles, video assembly, and quality assurance. The local Production Pipeline runs them in sequence, records operator approvals for research claims and the script, and performs full technical QA before presenting the material for owner review. You can try the bilingual NAS vs. SAN demonstration with synthetic inputs.
+
+Recording the owner's final decision and handing approved material to later stages are planned. Integration with LLMs, OpenBot, and AI agents is future work. See [Implementation status](#implementation-status), [Run locally](#run-locally), and the [Production Pipeline guide](docs/PRODUCTION_PIPELINE.md).
 
 ## Motivation
 
@@ -31,7 +33,7 @@ AI-generated explanations can include plausible errors. A reviewer needs to see 
 - **Modular architecture.** Each engine has a defined job, input and output contracts, and validation criteria. The current graphics and audio engines produce indexes that can feed the video manifest. Their outputs can be inspected before assembly.
 - **Reproducibility.** Versioned manifests and structured inputs record what went into a run. Keeping the input assets and relevant tool and model versions makes a controlled rerun possible. Results can vary with a model, provider, or tool version.
 - **Educational accuracy.** The Research Engine ties supplied claims to source snapshots, exact quotes, and reviewer decisions. Integrity and quote checks confirm the recorded evidence matches the local material. A reviewer still judges source quality, interpretation, and whether the evidence supports the claim.
-- **Selective regeneration.** Today you can run a single engine and use its new output with existing inputs, such as rendering a revised graphic and assembling it with the original narration. Automatic dependency tracking, scene-level rerun planning, and invalidating stale downstream reviews are future work.
+- **Selective regeneration.** The pipeline tracks stage dependencies, reuses current results, and marks downstream results and review readiness stale when their inputs change. Scene-level rerun planning is future work.
 - **Local and hybrid AI.** Local processing already covers research on supplied text, graphics, Piper speech synthesis, and video assembly. The target design adds local language models through inference APIs and optional cloud models for explicitly approved uses.
 - **Provider independence.** Production stages exchange manifests and artifacts. Adapters keep provider-specific calls at the boundary, as the audio engine does for Piper and ElevenLabs. A replaceable language-model interface and hybrid model routing are planned.
 - **Cost control.** Local runs can avoid per-request cloud charges. The ElevenLabs adapter can count planned requests and estimate credits offline. Live synthesis requires explicit authorization and a CLI opt-in. The estimate is a preflight check, and provider-side key limits remain important. The MVP has no platform-wide budget manager or guaranteed per-request spending cap.
@@ -58,37 +60,37 @@ The table describes typical ways of working. Capabilities depend on the product,
 
 ## System architecture
 
-Solid engine and review nodes marked MVP correspond to implemented capabilities. Dashed nodes are planned. The diagram shows the target connections. Operators start the engines separately. Script packages stop at pending manual review. The CI node under development applies to repository changes and sits outside the content flow.
+Solid nodes show the implemented local pipeline and review gates. Dashed nodes show planned steps. The pipeline runs stages in sequence, and each engine can also run independently. The CI node applies to repository changes and sits outside the content flow.
 
 ```mermaid
 flowchart TD
-    Idea["User idea"] --> Orchestrator["Orchestrator (planned)"]
-    Orchestrator --> Research["Research Engine (MVP)"]
+    Inputs["Prepared inputs"] --> Pipeline["Local Production Pipeline (MVP)"]
+    Pipeline --> Research["Research Engine (MVP)"]
     Research --> ResearchReview["Human research approval (MVP)"]
     ResearchReview --> Script["Script Production Engine (MVP)"]
-    Script --> ScriptReview["Pending script review"]
-    ScriptReview -.-> Graphics["Graphic Production Engine (MVP)"]
-    ScriptReview -.-> Audio["Audio Production Engine (MVP)"]
-    Script -->|Draft scenes| Subtitles["Subtitle Engine (MVP)"]
-    Audio --> Subtitles
-    Subtitles --> SubtitleReview["Pending subtitle review"]
-    Graphics --> Media["Media Production Engine (MVP)"]
-    Audio --> Media
-    SubtitleReview -.-> Media
-    Media --> QA["Quality Assurance Engine (planned)"]
-    QA --> Final["Human final approval (planned workflow gate)"]
-    Final --> Archive["Archive (planned)"]
-    Final --> Publish["Manual publication (human action)"]
+    Script --> ScriptReview["Human script approval (MVP)"]
+    ScriptReview --> Graphics["Graphic Production Engine (MVP)"]
+    ScriptReview --> Audio["Audio Production Engine (MVP)"]
+    Graphics --> Assembly["Assembly manifest"]
+    Audio --> Assembly
+    Assembly --> Subtitles["Subtitle Engine (MVP)"]
+    Assembly --> Media["Media Production Engine (MVP)"]
+    Subtitles -->|Stage order| Media
+    Media --> QA["Quality Assurance Engine (MVP)"]
+    QA --> Review["Owner review (MVP)"]
+    Review -.-> Final["Record final owner decision (planned)"]
+    Final -.-> Handoff["Production handoff (planned)"]
+    Handoff -.-> Archive["Archive (planned)"]
     CI["GitHub Actions CI (under development, PR #1)"]
     classDef mvp stroke-width:2px
     classDef planned stroke-dasharray:5 4
     classDef inProgress stroke-width:3px,stroke-dasharray:2 2
-    class Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Subtitles,SubtitleReview,Media mvp
-    class Orchestrator,QA,Final,Archive planned
+    class Pipeline,Research,ResearchReview,Script,ScriptReview,Graphics,Audio,Assembly,Subtitles,Media,QA,Review mvp
+    class Final,Handoff,Archive planned
     class CI inProgress
 ```
 
-The media MVP produces a package for manual review. A shared QA stage and a final approval gate that controls downstream handoffs are planned. [Architecture and data flow](docs/ARCHITECTURE.md)
+The shared QA stage validates the production package before the pipeline presents the MP4 and separate subtitle files for manual review. Recording the owner's final decision and controlling downstream handoffs are planned. [Architecture and data flow](docs/ARCHITECTURE.md)
 
 ## Implementation status
 
@@ -103,6 +105,7 @@ The media MVP produces a package for manual review. A shared QA stage and a fina
 | Subtitle Engine | Implemented MVP | Generate offline SRT and WebVTT from scene text and local WAV, using estimated or operator-provided timing. Each package waits for manual review. [Subtitle Engine](docs/SUBTITLE_ENGINE.md) |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
 | Quality Assurance Engine | Implemented MVP | Check local production packages and rendered media, track integrity and stale evidence, and save findings for manual review. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
+| Production Pipeline | Implemented MVP | Run the seven local engines with operator gates, restartable state and full technical QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archive and end-to-end validation | Planned | Archive approved packages in controlled local storage and verify the full bilingual workflow from a single idea. [Roadmap](docs/ROADMAP.md) |
 
 At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of five jobs. All four Linux and Windows test jobs across Python 3.13 and 3.14 passed. The security job failed because of a known Pillow vulnerability. PR #1 remains open. Merging it requires fixing the Pillow vulnerability, rerunning the dependency audit, and passing the required CI checks. The workflow is pending merge and is outside the `main` baseline described here. [Actions run](https://github.com/matstanprojekty/Twitter_Automation_Public/actions/runs/51437957707) · [Pillow advisory](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
@@ -115,9 +118,9 @@ At PR #1 head `ca45cd9`, the latest Actions run for that commit passed four of f
 2. **Scripts.** Bind the Polish and English drafts to the same approved demonstration research. The six scenes share IDs across languages. Review narration and visual instructions manually. [Script demo](docs/SCRIPT_PRODUCTION_ENGINE.md#demonstracja-nas-vs-san)
 3. **Graphics and narration.** Render the Polish and English graphic manifests, then run each audio manifest with its matching narration and voice. Check how terms such as NAS, SAN, and iSCSI sound in each language. The repository has bilingual graphics and audio examples. The documented English Piper demo was accepted after manual review, while Polish pronunciation of English technical terms needs further work. [Pronunciation audit](docs/AUDIO_PRONUNCIATION_AUDIT.md)
 4. **Subtitles.** Run the bilingual subtitle demo with synthetic silent WAV files or prepare a local review package using scene narration and matching WAV files. [Subtitle demo](docs/SUBTITLE_ENGINE.md#demonstracja-nas-vs-san)
-5. **Assembly and review.** Use language-matched graphic and audio indexes to assemble each MP4 and inspect the technical report. Review the explanations, pronunciation, subtitle timing, visual legibility, and pacing in both versions. Subtitle integration with the renderer, shared QA, and archiving are planned. After final approval, the owner can publish manually.
+5. **Assembly, QA, and review.** Use language-matched graphic and audio indexes to assemble each MP4. The pipeline runs shared QA over the MP4, separate subtitles, and the preceding packages before owner review. Review the explanations, pronunciation, subtitle timing, visual legibility, and pacing in both versions. Renderer integration for subtitles and archiving are planned. After final approval, the owner can publish manually.
 
-The examples demonstrate individual stages and media handoffs. A single-idea run that produces, reviews, and archives both languages, including the planned stages, remains a future end-to-end test.
+The examples can run as individual stages or as a local pipeline with prepared inputs. A single-idea run through the planned archive in both languages remains a future end-to-end test.
 
 ### Other examples
 
@@ -126,11 +129,11 @@ The examples demonstrate individual stages and media handoffs. A single-idea run
 - **Organizational training.** Prepare onboarding modules with controlled input sources, named reviewers, and versioned editions for later revision.
 - **Short educational social videos.** Reuse approved claims and visual assets in a short cut, with channel-specific layout and future subtitle variants reviewed before release.
 
-Shared manifests, themes, and stable scene identifiers help a series stay consistent as it grows. When a diagram changes, an operator can rerender it, reuse unaffected narration, and review the updated assembly. Automated selection of affected stages remains planned.
+Shared manifests, themes, and stable scene identifiers help a series stay consistent as it grows. When a diagram changes, the pipeline marks affected stages stale and can reuse current narration on an explicit retry.
 
 ## Infrastructure, security, and quality
 
-- **Inference and orchestration.** The target design uses APIs for local inference servers and approved cloud models. OpenBot is the planned coordinator for engines and approval checkpoints. Planned routing can consider data sensitivity, quality, and budget when selecting a model.
+- **Inference and orchestration.** The local pipeline coordinates engines and approval checkpoints today. Future integration with OpenBot, AI agents, and inference APIs can add local and approved cloud models, with routing based on data sensitivity, quality, and budget.
 - **Speech and media.** Piper handles local speech synthesis. The optional ElevenLabs REST adapter uses an offline estimate and explicit opt-in before a live request. FFmpeg and FFprobe handle media conversion, assembly, and technical inspection.
 - **Storage.** The current workspace is local and requires trusted processes with write access. The planned archive could use local storage or a NAS with access control, backups, retention, and recovery procedures.
 - **Quality and security checks.** Local automated tests use synthetic assets and HTTP mocks. Independent code review complements them. PR #1 proposes GitHub Actions tests plus secret scanning, dependency auditing, and workflow validation. For educational content, reviewers assess sources and final materials in addition to the engines' technical checks.
@@ -175,7 +178,7 @@ python -m src.script.engine produce my-script.json
 python -m src.script.engine validate SCRIPT_RUN_ID
 ```
 
-The index is saved under `workspace/output/script/`. Validation rechecks the research package and the decisions used by the script. The script remains pending manual review. [Contract and bilingual demo](docs/SCRIPT_PRODUCTION_ENGINE.md)
+The index is saved under `workspace/output/script/`. Validation rechecks the research package and the decisions used by the script. The script package awaits manual review. In the pipeline, the operator records the decision with `decide-script`. [Contract and bilingual demo](docs/SCRIPT_PRODUCTION_ENGINE.md)
 
 ### Media Production Engine
 
@@ -237,6 +240,24 @@ project, save a QA manifest under `workspace/input/` with the scope and
 references to the selected runs. Technical results retain manual review
 and block production handoff. [Manifest, package and exit codes](docs/QUALITY_ASSURANCE_ENGINE.md)
 
+### Production Pipeline
+
+The local pipeline runs all seven engines in order from prepared inputs. It
+pauses for claim and script decisions, checks recorded dependencies on resume,
+and presents a package for owner review after full technical QA.
+
+```powershell
+python -m src.pipeline.engine --workspace workspace create production.json
+python -m src.pipeline.engine --workspace workspace run RUN_ID
+python -m src.pipeline.demo --workspace workspace/processing/pipeline-demo both --simulate-operator
+```
+
+The automated NAS vs. SAN demonstration uses synthetic WAVs and simulated
+decisions. The pipeline report shows the freshly verified QA status and
+completeness flags. When verification is unavailable, the report returns
+`qa: null` and the QA stage code explains the block.
+[Pipeline contracts and operator commands](docs/PRODUCTION_PIPELINE.md)
+
 ### Configuration
 
 The local demos run without `.env`. The [example configuration](.env.example) lists variable names with empty values. For approved ElevenLabs synthesis, pass `ELEVENLABS_API_KEY` in the process environment. Keep environment details and working assets in line with the [security policy](docs/SECURITY.md).
@@ -247,11 +268,11 @@ The local demos run without `.env`. The [example configuration](.env.example) li
 python -m unittest discover -s tests -v
 ```
 
-The base suite discovers 139 tests and uses local FFmpeg/FFprobe and mocked HTTP responses. The real symlink test can be skipped on Windows if permissions are insufficient. Four local Piper synthesis tests are run separately with an existing Piper installation and voice models. [Piper tests](docs/AUDIO_PRODUCTION_ENGINE.md#testy-i-zakres-zmian)
+The suite uses local FFmpeg/FFprobe and mocked HTTP responses. The real symlink test can be skipped on Windows if permissions are insufficient. Four local Piper synthesis tests are run separately with an existing Piper installation and voice models. [Piper tests](docs/AUDIO_PRODUCTION_ENGINE.md#testy-i-zakres-zmian)
 
 ### Repository layout
 
-- `src/` contains the research, graphics, audio, and video engines.
+- `src/` contains the seven production engines and the local pipeline.
 - `agents/`, `config/`, `workflows/`, and `prompts/` reserve space for roles, configuration, future workflow definitions, and agent instructions.
 - `templates/` contains versioned example manifests and assets. `tests/` contains automated tests and the local fixture generator.
 - `docs/` contains architecture, engine contracts, the roadmap, and security guidance.
