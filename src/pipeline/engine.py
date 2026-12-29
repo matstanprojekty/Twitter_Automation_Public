@@ -102,6 +102,10 @@ class ProductionRun:
             elif status == BLOCKED:
                 self.update(stage, PENDING)
 
+        qa = self.stages["qa"]
+        if qa["status"] == STALE and qa["code"] != "QA_RESULT_MISMATCH" and qa.get("result") is not None:
+            qa["result"]["validation"] = None
+
     def dependencies_observation(self, stage):
         files = {}
         approvals = {}
@@ -248,17 +252,28 @@ class ProductionRun:
 
     def ready(self):
         self.refresh()
-        if self.blocked("final_review"):
+        qa = self.stages["qa"]
+        result = qa.get("result")
+        if self.blocked("qa") or result is None:
+            return
+        if qa["status"] not in (COMPLETED, FAILED) and qa.get("code") != "QA_RESULT_MISMATCH":
             return
         try:
             observed = self.dependencies_observation("final_review")
             index, binding = self.adapter.validate_qa(self.adapter.engine_id("qa"), observed, self.approved_editorial())
             observed.verify()
-            result = self.adapter.result("qa")
-            if not technical_pass(index) or binding != result["binding"]:
-                raise ResearchError("Full QA gate did not pass")
             validation = qa_validation(index)
+            if technical_pass(validation):
+                if binding is None or binding != result["binding"]:
+                    raise ResearchError("Full QA binding differs")
+            else:
+                # The adapter returns non-qualifying results without a handoff binding.
+                # Their manifest still has to belong to the observed attempt.
+                path = f"input/pipeline/{self.state['run_id']}/{qa['attempt']}/qa.json"
+                if index["sources"]["manifest"] != {"path": path, "sha256": observed.files[path]}:
+                    raise ResearchError("QA result does not belong to this attempt")
         except ENGINE_ERRORS:
+            result["validation"] = None
             self.update("qa", STALE, "QA_REVALIDATION_FAILED")
             self.update("final_review", BLOCKED, "DEPENDENCY_NOT_READY")
             return
@@ -268,6 +283,12 @@ class ProductionRun:
             # Keep the conflicting record in its previous revision and report the verified values.
             result["validation"] = validation
             self.update("qa", STALE, "QA_RESULT_MISMATCH")
+            self.update("final_review", BLOCKED, "DEPENDENCY_NOT_READY")
+            return
+        if qa["status"] != COMPLETED:
+            return
+        if not technical_pass(validation):
+            self.update("qa", FAILED, "QA_TECHNICAL_GATE")
             self.update("final_review", BLOCKED, "DEPENDENCY_NOT_READY")
             return
         self.update("final_review", WAITING, "OWNER_REVIEW_REQUIRED",

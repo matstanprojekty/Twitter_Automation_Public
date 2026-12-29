@@ -491,6 +491,7 @@ engine.operate(Path(sys.argv[1]), sys.argv[2], "run")
         storage.save(self.run_directory(), mixed)
         current = self.run_pipeline("validate")
         self.assertEqual(self.stage(current, "qa", engine.STALE)["code"], "QA_REVALIDATION_FAILED")
+        self.assertIsNone(storage.summary(current)["qa"])
         self.assertFalse(storage.summary(current)["ready_for_manual_review"])
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires local multimedia tools")
@@ -503,6 +504,7 @@ engine.operate(Path(sys.argv[1]), sys.argv[2], "run")
         report.write_bytes(original + b"\n")
         stale = self.run_pipeline("validate")
         self.stage(stale, "qa", engine.STALE)
+        self.assertIsNone(storage.summary(stale)["qa"])
         self.assertFalse(storage.summary(stale)["ready_for_manual_review"])
         report.write_bytes(original)
         ready = self.run_pipeline(retry=True)
@@ -588,6 +590,60 @@ engine.operate(Path(sys.argv[1]), sys.argv[2], "run")
         recovered = self.run_pipeline(retry=True)
         self.assertTrue(storage.summary(recovered)["ready_for_manual_review"])
         self.assertEqual(storage.summary(recovered)["qa"], canonical)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires local multimedia tools")
+    def test_qa_report_uses_verified_fail_instead_of_rehashed_pass(self):
+        self.start_approved()
+        write = Adapter.write_input
+
+        def incorrect_png_digest(adapter, attempt, stage, document):
+            if stage == "qa":
+                digests = document["criteria"]["png_sha256"]
+                digests[next(iter(digests))] = "0" * 64
+            return write(adapter, attempt, stage, document)
+
+        with patch.object(Adapter, "write_input", incorrect_png_digest):
+            failed = self.run_pipeline()
+        stage = self.stage(failed, "qa", engine.FAILED)
+        actual = stage["result"]["validation"]
+        self.assertEqual(actual["technical_status"], "FAIL")
+        self.assertFalse(actual["full_scope_checked"])
+
+        manipulated = deepcopy(failed)
+        candidate = manipulated["stages"]["qa"]
+        candidate["status"] = engine.COMPLETED
+        candidate["result"]["validation"].update(
+            technical_status="PASS", full_scope_checked=True, required_checks_complete=True,
+        )
+        storage.save(self.run_directory(), manipulated)
+        verified = self.run_pipeline("report")
+        self.assertEqual(self.stage(verified, "qa", engine.STALE)["code"], "QA_RESULT_MISMATCH")
+        report = storage.summary(verified)
+        self.assertEqual(report["qa"], actual)
+        self.assertFalse(report["ready_for_manual_review"])
+        self.assertFalse(report["production_handoff_allowed"])
+        self.assertEqual(self.run_pipeline("validate"), verified)
+        previous = self.run_directory() / f"{manipulated['revision']:012d}"
+        old_validation = read(previous / storage.REPORT)["qa"]
+        self.assertEqual(old_validation["technical_status"], "PASS")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires local multimedia tools")
+    def test_qa_report_marks_unavailable_validation_and_preserves_history(self):
+        self.start_approved()
+        baseline = self.run_pipeline()
+        self.assertTrue(storage.summary(baseline)["ready_for_manual_review"])
+        with patch.object(qa, "validate_package", side_effect=qa.StalePackage("validator unavailable")):
+            unverified = self.run_pipeline("report")
+        self.assertEqual(self.stage(unverified, "qa", engine.STALE)["code"], "QA_REVALIDATION_FAILED")
+        report = storage.summary(unverified)
+        self.assertIsNone(report["qa"])
+        self.assertFalse(report["qa_gate_passed"])
+        self.assertFalse(report["ready_for_manual_review"])
+        self.assertFalse(report["production_handoff_allowed"])
+        previous = self.run_directory() / f"{baseline['revision']:012d}"
+        self.assertEqual(read(previous / storage.REPORT)["qa"]["technical_status"], "PASS")
+        self.assertEqual(self.run_pipeline("validate"), unverified)
+        self.assertTrue(storage.summary(self.run_pipeline(retry=True))["ready_for_manual_review"])
 
 
 if __name__ == "__main__":
