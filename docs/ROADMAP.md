@@ -74,12 +74,18 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 
 ### Lokalna i hybrydowa infrastruktura AI
 
+- Etap 029 wprowadza wersjonowane kontrakty, rejestr dostawców, domyślną
+  politykę offline i symulacje NAS vs. SAN PL/EN poza pipeline’em.
+  [LLM Provider Abstraction MVP](LLM_PROVIDER_ABSTRACTION.md)
+- W proponowanym etapie 030 przygotować osobny przepływ szkicu na danych
+  syntetycznych, z utrwaleniem pochodzenia i walidacją przez istniejący
+  silnik przed ręczną decyzją.
+
 - Ocenić lokalnego dostawcę inferencji przez udokumentowany interfejs API.
   Przed integracją określić uwierzytelnianie, izolację i limity zasobów.
-- Zaprojektować LLM Provider Abstraction dla analizy materiału oraz Hybrid
-  Model Routing z wyborem modelu według jakości, wrażliwości danych, zgody
-  użytkownika i budżetu. Przejście do chmury powinno wymagać autoryzacji i
-  kontroli limitów po stronie dostawcy.
+- Zaprojektować Hybrid Model Routing z wyborem modelu według jakości,
+  wrażliwości danych, zgody użytkownika i budżetu. Przejście do chmury
+  powinno wymagać autoryzacji i kontroli limitów po stronie dostawcy.
 - Zaplanować OpenBot Integration z kontrolowanym przekazywaniem pakietów,
   dostawców wyszukiwania i dokumentów oraz RAG odwołujący się do zakresów źródeł.
   Zachować obowiązkowe bramki Production Pipeline przy zlecaniu przebiegów

@@ -8,7 +8,7 @@ Twitter Automation rozwija otwartą infrastrukturę, która ma przekształcać j
 
 MVP obejmuje siedem niezależnie uruchamianych silników do researchu, scenariusza, grafiki, audio, napisów, montażu wideo i kontroli jakości. Lokalny Production Pipeline uruchamia je sekwencyjnie, zapisuje decyzje operatora o twierdzeniach i scenariuszu oraz wykonuje pełne techniczne QA przed przekazaniem materiału właścicielowi do przeglądu. Można uruchomić dwujęzyczną demonstrację NAS vs. SAN z danymi syntetycznymi.
 
-Zapis końcowej decyzji właściciela i dalsze przekazanie zaakceptowanego materiału są planowane. Integracja modeli LLM, OpenBot i agentów AI pozostaje przyszłym etapem. Zobacz [Stan implementacji](#stan-implementacji), [Uruchomienie lokalne](#uruchomienie-lokalne) i [dokumentację Production Pipeline](docs/PRODUCTION_PIPELINE.md).
+Zapis końcowej decyzji właściciela i dalsze przekazanie zaakceptowanego materiału są planowane. Osobna warstwa dostawców LLM obsługuje syntetyczne demonstracje offline. Rzeczywista inferencja, OpenBot i agenci AI pozostają przyszłymi etapami. Zobacz [Stan implementacji](#stan-implementacji), [Uruchomienie lokalne](#uruchomienie-lokalne) i [dokumentację Production Pipeline](docs/PRODUCTION_PIPELINE.md).
 
 ## Motywacja
 
@@ -35,7 +35,7 @@ Wygenerowane wyjaśnienia mogą zawierać przekonująco brzmiące błędy. Recen
 - **Poprawność merytoryczna.** Research Engine łączy dostarczone twierdzenia z kopiami źródeł, dokładnymi cytatami i decyzjami recenzenta. Kontrole integralności i cytatów sprawdzają zgodność zapisanych dowodów z lokalnymi materiałami. Recenzent ocenia jakość źródeł, interpretację oraz to, czy dowody uzasadniają twierdzenie.
 - **Selektywne ponowne generowanie.** Pipeline śledzi zależności etapów, wykorzystuje aktualne wyniki i po zmianie wejść unieważnia zależne wyniki oraz gotowość do przeglądu. Planowanie ponownych przebiegów dla pojedynczych scen pozostaje przyszłym etapem.
 - **Lokalna i hybrydowa AI.** Lokalne przetwarzanie obejmuje dziś research dostarczonych tekstów, grafikę, syntezę mowy Piper i montaż wideo. Docelowy projekt przewiduje lokalne modele językowe dostępne przez API inferencyjne i opcjonalne modele chmurowe do zatwierdzonych zastosowań.
-- **Niezależność od dostawców.** Etapy produkcji wymieniają manifesty i artefakty. Wywołania charakterystyczne dla dostawcy pozostają w adapterach, tak jak w obsłudze Piper i ElevenLabs. Wymienny interfejs modeli językowych i hybrydowy dobór modeli są w planach.
+- **Niezależność od dostawców.** Etapy produkcji wymieniają manifesty i artefakty. Wywołania charakterystyczne dla dostawcy pozostają w adapterach, tak jak w obsłudze Piper i ElevenLabs. Interfejs modeli językowych ma adapter testowy, a hybrydowy dobór modeli jest w planach.
 - **Kontrola kosztów.** Przebiegi lokalne pozwalają uniknąć opłat za wywołania w chmurze. Adapter ElevenLabs może policzyć planowane żądania i oszacować zużycie kredytów offline. Rzeczywista synteza wymaga wyraźnej zgody i włączenia opcji w CLI. Szacunek służy do wstępnej kontroli, a limity klucza po stronie dostawcy pozostają ważne. MVP nie ma wspólnego mechanizmu budżetowego ani gwarantowanego limitu kosztu pojedynczego żądania.
 - **Kontrola człowieka.** Recenzenci decydują o dopuszczeniu twierdzeń, oceniają poprawność i przydatność gotowego materiału oraz zezwalają na ewentualną publikację. Kontrole techniczne dostarczają informacji potrzebnych do tych decyzji.
 - **Open source.** Kod projektu na licencji Apache-2.0 można przeglądać, audytować, modyfikować i wdrażać samodzielnie zgodnie z jej warunkami. Modele, głosy, fonty i usługi zewnętrzne mają odrębne warunki.
@@ -104,6 +104,7 @@ Wspólny etap QA waliduje pakiet produkcyjny, zanim pipeline przedstawi MP4 i os
 | Script Production Engine | Wdrożone MVP | Walidacja ręcznie napisanych scen względem zatwierdzonego researchu i zapis lokalnego pakietu oczekującego na przegląd. [Silnik scenariusza](docs/SCRIPT_PRODUCTION_ENGINE.md) |
 | Subtitle Engine | Wdrożone MVP | Lokalne SRT i WebVTT z tekstów scen i plików WAV, z czasami szacowanymi lub podanymi przez operatora. Pakiet oczekuje na ręczny przegląd. [Silnik napisów](docs/SUBTITLE_ENGINE.md) |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
+| LLM Provider Abstraction | MVP offline | Waliduje wersjonowane kontrakty i obsługuje jawnie kierowane żądania na danych syntetycznych. [Kontrakty i demonstracja](docs/LLM_PROVIDER_ABSTRACTION.md) |
 | Quality Assurance Engine | Wdrożone MVP | Kontroluje lokalne pakiety i wyrenderowane materiały, sprawdza ich integralność i aktualność oraz zapisuje ustalenia do ręcznego przeglądu. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
 | Production Pipeline | Wdrożone MVP | Uruchamia siedem lokalnych silników z decyzjami operatora, wznawianiem przebiegu i pełnym QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archiwum i walidacja end-to-end | Planowane | Archiwizacja zatwierdzonych pakietów w kontrolowanym magazynie lokalnym i sprawdzenie pełnego przepływu dwujęzycznego od pojedynczego pomysłu. [Roadmapa](docs/ROADMAP.md) |
@@ -300,6 +301,16 @@ kompletności. Gdy weryfikacja jest niedostępna, raport zwraca `qa: null`,
 a kod etapu QA wyjaśnia blokadę.
 [Kontrakty i polecenia operatora](docs/PRODUCTION_PIPELINE.md)
 
+### Demonstracja dostawcy LLM
+
+```powershell
+python -B -m src.llm.demo
+```
+
+Osobny pokaz NAS vs. SAN wypisuje symulowane propozycje badawcze i
+scenariuszowe w PL i EN. Działa offline z biblioteką standardową Pythona
+i zapisuje wynik wyłącznie na standardowym wyjściu. [Polityka wykonania i scenariusze](docs/LLM_PROVIDER_ABSTRACTION.md)
+
 ### Konfiguracja
 
 Demonstracje lokalne działają bez `.env`. Plik `.env.example` pokazuje nazwy
@@ -324,7 +335,7 @@ instalacji i modeli. [Testy Piper](docs/AUDIO_PRODUCTION_ENGINE.md#testy-i-zakre
 - `agents/` — zakres odpowiedzialności i materiały dla ról agentów.
 - `config/` — ustawienia projektu i środowisk.
 - `workflows/` — definicje przyszłych, kontrolowanych przepływów.
-- `src/` — siedem silników produkcyjnych oraz lokalny pipeline.
+- `src/` — siedem silników produkcyjnych, lokalny pipeline i osobna warstwa dostawców LLM.
 - `templates/` — szablony infografik, filmów i miniaturek.
 - `prompts/` — prompty i instrukcje agentów.
 - `tests/` — testy automatyczne i generator lokalnych materiałów testowych.
