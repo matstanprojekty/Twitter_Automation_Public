@@ -238,14 +238,8 @@ def _publish_import(staged, destination, expected):
     except (OSError, ResearchError):
         pass
 
-    # Return only our directory to the temporary parent for normal cleanup.
-    # An external process may have replaced it or may prevent the move.
-    try:
-        if os.path.samestat(identity, destination.lstat()):
-            destination.rename(staged)
-    except OSError:
-        raise ReviewError("INVALID_IMPORT: published export failed verification and cleanup") from None
-    raise ReviewError("INVALID_IMPORT: published export failed verification")
+    # Leave the destination untouched. Its name may already refer to another directory.
+    raise ReviewError(f"INVALID_IMPORT: published export failed verification (export {destination.name})")
 
 
 def prepare_import(workspace: Path, proposal_id: str, *, expected_state_sha256: str) -> Path:

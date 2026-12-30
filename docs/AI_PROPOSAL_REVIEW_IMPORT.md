@@ -130,11 +130,20 @@ atomową zmianę nazwy katalogu pod `workspace/output/reviewed-ai-imports/<id>/`
 Blokada SQLite pozostaje aktywna podczas zmiany nazwy oraz odczytu
 i porównania bajtów pod ścieżką docelową. Komenda zwraca ścieżkę po
 zgodnym odczycie. Jeśli nie można potwierdzić zgodności, zwraca
-`INVALID_IMPORT` i próbuje przenieść swój katalog z powrotem do
-katalogu tymczasowego do posprzątania. Weryfikacja tożsamości katalogu
-ogranicza sprzątanie do katalogu bieżącego eksportu. Jeśli przeniesienie
-jest niemożliwe, niesprawdzony katalog może zostać na dysku. Poprzednie
-pakiety pozostają dostępne do celów historycznych.
+`INVALID_IMPORT` z identyfikatorem eksportu w diagnostyce. Po zmianie
+nazwy katalog docelowy pozostaje nietknięty. Wadliwy lub podstawiony
+katalog może zostać na dysku. Poprzednie pakiety pozostają dostępne.
+
+Automatyczne sprzątanie obejmuje wyłącznie losowo nazwany katalog
+tymczasowy tej próby, włącznie z nieopublikowanym pakietem przy błędzie
+przed zmianą nazwy. Zakłada to, że inne procesy nie zapisują do
+katalogów tymczasowych eksportera ani ich nie podmieniają.
+Przy błędzie po publikacji użyj identyfikatora z komunikatu, aby znaleźć
+katalog pod `workspace/output/reviewed-ai-imports/`. Wstrzymaj zapisy
+innych procesów do tej przestrzeni i sprawdź zawartość. Jeśli plik
+pakietu istnieje, użyj `validate-import` do sprawdzenia jego zgodności
+z aktualnym stanem. Katalog usuń ręcznie dopiero po potwierdzeniu,
+że należy do nieudanej próby i nie zawiera cudzych danych.
 
 SQLite i system plików mają osobne gwarancje. Odczyty Research Package,
 kopii źródeł i decyzji nie tworzą wspólnej migawki. Proces spoza rejestru
@@ -226,7 +235,7 @@ architektury, roadmapy i bezpieczeństwa.
 | A | Script Engine przyjął manifest wyjęty z eksportu przed cofnięciem akceptacji i zapisał `authorship: manual`. | Oficjalny odczyt zwraca pakiet przygotowawczy. Research i Script odrzucają bezpośrednio podany pakiet, rewizję i treść. Cofnięcie akceptacji blokuje późniejsze użycie eksportu. |
 | B | W trakcie zapisu Research Approval zmieniono na `rejected`. Eksport zwrócił ścieżkę, a późniejszy odczyt wykazał `stale`. | Kontrola przed zmianą nazwy blokuje udostępnienie po zmianie zależności, rewizji lub cofnięciu decyzji oraz po podmianie pliku tymczasowego. Wcześniejsze pliki pozostają dostępne. Walidacja wykrywa też zmianę po poprawnym udostępnieniu. |
 | C | Rewizja 1 z podmienioną treścią, `edit: null` i przeliczonymi sumami została zaakceptowana przez odczyt stanu. | Odczyt i eksport odrzucają niezgodność z oryginałem. Testy obejmują też błędnego poprzednika, brak metadanych edycji, ponowne użycie identyfikatora oraz niepoprawne historyczne dane i powiązania decyzji. |
-| P2 | Nadpisanie pliku przez `{}` tuż przed zmianą nazwy katalogu skutkowało zwróceniem ścieżki do niepoprawnego pakietu. | Ta sama podmiana kończy się `INVALID_IMPORT`. Test potwierdza sprzątnięcie wadliwego eksportu i ponowną walidację wcześniejszego pakietu. |
+| P2 | Nadpisanie pliku przez `{}` tuż przed zmianą nazwy katalogu skutkowało zwróceniem ścieżki do niepoprawnego pakietu. W 030A.2-E potwierdzono też utratę pliku kontrolnego po podmianie katalogu między sprawdzeniem tożsamości a jego przeniesieniem do sprzątania. | Podmiana bajtów kończy się `INVALID_IMPORT`. Wadliwy eksport pozostaje do diagnostyki i jest odrzucany przez `validate-import`. Regresje potwierdzają zachowanie obcego katalogu i jego pliku kontrolnego oraz ponowną walidację wcześniejszego pakietu. |
 | P3 | Opis CLI wymieniał jeden kod błędu. | Testy potwierdzają kod 0 dla sukcesu, kod 1 po cofnięciu akceptacji i kod 2 przy braku obowiązkowego argumentu. |
 
 Po audycie pełna regresja na Pythonie 3.14.0 zaliczyła 325 testów
@@ -252,3 +261,11 @@ UTF-8, LF i `git diff --check`. Przegląd diffu objął sekrety
 i prywatne ścieżki, a wygenerowane wyniki pozostały w ignorowanym
 workspace. Zachowanie na Linuksie oceniono na podstawie semantyki
 systemu plików i dokumentacji platformy.
+
+Po 030A.2-F pełna regresja na Windows i Pythonie 3.14.0 zaliczyła
+328 testów. W osobnych przebiegach zaliczono 27 testów Review & Import
+i 28 testów AI Proposal Integration. Ponowiono pokaz PL/EN
+z zablokowanymi gniazdami i DNS oraz sprawdzenie kodów CLI 0, 1 i 2
+w osobnych procesach. Gramatykę Python 3.13 sprawdzono w 76 plikach.
+Trzy zmienione pliki przeszły kontrolę UTF-8 bez BOM, LF,
+`git diff --check` i przegląd zakresu danych publicznych.
