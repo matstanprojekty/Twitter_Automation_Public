@@ -40,6 +40,14 @@ LLM Provider Abstraction udostępnia kontrakty żądań, odpowiedzi i konfigurac
 oraz rejestr dostawców. Obecny adapter obsługuje syntetyczne scenariusze
 testowe offline poza grafem produkcyjnym. [Kontrakty i demonstracja](LLM_PROVIDER_ABSTRACTION.md)
 
+AI Proposal Integration buduje syntetyczne żądania na podstawie zwalidowanego
+Research Package v2. Interpretuje symulowane odpowiedzi JSON, używa walidatorów
+dowodów Research oraz scen i decyzji Script. Gotowy szkic z pochodzeniem
+trafia do osobnego katalogu `workspace/output/ai-proposals/`. Przy odczycie
+moduł ponownie sprawdza pakiet Research i decyzje wykorzystane w żądaniu
+scenariusza. Szkic oczekuje na ręczny przegląd z
+`production_handoff_allowed: false`. [Przepływ i kontrakty v1](AI_PROPOSAL_INTEGRATION.md)
+
 ## Komponenty i odpowiedzialności
 
 - **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
@@ -225,6 +233,7 @@ zostaną doprecyzowane przed implementacją.
 | `workflows/` | definicje etapów i przekazywania zadań |
 | `src/research/` | lokalne źródła, twierdzenia, dowody i pakiet researchu |
 | `src/llm/` | kontrakty LLM, rejestr, polityka wykonania i demonstracja offline |
+| `src/ai_proposals/` | propozycje offline, walidacja, pochodzenie i zapis szkiców |
 | `src/script/` | walidacja scen, powiązanie z researchem i pakiet scenariusza |
 | `src/graphics/` | walidacja manifestu i renderowanie plansz PNG |
 | `src/audio/` | manifest narracji, dostawcy TTS, normalizacja, kontrola i raportowanie |

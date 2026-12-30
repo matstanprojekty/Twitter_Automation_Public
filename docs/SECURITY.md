@@ -156,6 +156,24 @@ Wyniki są przeznaczone do ręcznego przeglądu.
   Script Approval i akceptacja właściciela pozostają decyzjami człowieka.
   [Polityka i granice wykonania](LLM_PROVIDER_ABSTRACTION.md)
 
+### AI Proposal Integration
+
+- Uruchamiaj przepływ na danych syntetycznych w zaufanym lokalnym workspace.
+  Jawnie rejestruj adaptery testowe offline. Dyspozytor egzekwuje Execution
+  Policy etapu 029, a kontrola klasyfikacji źródeł opiera się na metadanych
+  dostarczonych wraz ze zwalidowanym Research Package.
+- Ścisły parser odrzuca zduplikowane klucze, nadmiarowe i brakujące pola,
+  błędne typy, odpowiedzi zakończone limitem oraz przekroczenia limitów JSON.
+  Tekst odpowiedzi jest przetwarzany jako dane. Wynik techniczny i ręczna
+  ocena mają osobne statusy.
+- Pakiet lokalny zapisuje zawartość symulowanej odpowiedzi i sumy kontrolne.
+  Przechowuj go w ignorowanym workspace. SHA-256 wiąże zaobserwowane wersje
+  danych. Aktualność jest sprawdzana przed udostępnieniem katalogu i po
+  odczycie, przy założeniu zaufanych zapisujących procesów.
+- Szkic ma `production_handoff_allowed: false`. Decyzje o twierdzeniach i
+  scenariuszu oraz bramki QA pozostają w odpowiednich silnikach.
+  [Kontrakty, limity i model zaufania](AI_PROPOSAL_INTEGRATION.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git
