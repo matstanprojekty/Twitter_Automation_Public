@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 from concurrent.futures import Future
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 from threading import Barrier, Event, Thread
 from unittest.mock import patch
@@ -33,6 +33,10 @@ from src.llm.contracts import (
 from src.llm.demo import main, run_demo
 from src.llm.mock import MockProvider, Scenario
 from src.llm.provider import ProviderRegistry, execute
+
+
+def restore_state(contract, **changes):
+    contract.__setstate__([changes.get(field.name, getattr(contract, field.name)) for field in fields(contract)])
 
 
 def request():
@@ -176,9 +180,9 @@ class RegistryTests(unittest.TestCase):
         provider = SpyProvider(result=self.response)
         self.registry.register(provider)
         self.assertEqual(provider.calls, [])
-        self.assertIs(self.registry.configuration("mock"), MockProvider.configuration)
+        self.assertEqual(self.registry.configuration("mock"), MockProvider.configuration)
         provider.configuration = replace(provider.configuration, provider_id="other")
-        self.assertIs(self.registry.configuration("mock"), MockProvider.configuration)
+        self.assertEqual(self.registry.configuration("mock"), MockProvider.configuration)
         with self.assertRaises(ContractError):
             self.registry.configuration("other")
         with self.assertRaises(ContractError):
@@ -221,7 +225,7 @@ class RegistryTests(unittest.TestCase):
         self.assertCountEqual([error for _, error in results], [None, "duplicate provider_id"])
         winner = next(provider for provider, error in results if error is None)
         loser = next(provider for provider, error in results if error is not None)
-        self.assertIs(self.registry.configuration("mock"), winner.configuration)
+        self.assertEqual(self.registry.configuration("mock"), winner.configuration)
         self.assertEqual(execute(self.query, self.registry).content, winner.result.content)
         self.assertEqual(winner.calls, [self.query])
         self.assertEqual(loser.calls, [])
@@ -237,17 +241,17 @@ class RegistryTests(unittest.TestCase):
 
             @property
             def configuration(self):
-                assert registry.configuration("mock") is MockProvider.configuration
+                assert registry.configuration("mock") == MockProvider.configuration
                 ready.wait()
                 return self.config
 
             @property
             def generate(self):
-                assert registry.configuration("mock") is MockProvider.configuration
+                assert registry.configuration("mock") == MockProvider.configuration
                 return self._generate
 
             def _generate(self, query):
-                assert registry.configuration(query.provider_id) is self.config
+                assert registry.configuration(query.provider_id) == self.config
                 return MockProvider().generate(query)
 
         def register_and_execute(provider_id):
@@ -259,9 +263,9 @@ class RegistryTests(unittest.TestCase):
             lambda: register_and_execute("first"),
             lambda: register_and_execute("second"),
         )
-        self.assertIs(registry.configuration("mock"), MockProvider.configuration)
+        self.assertEqual(registry.configuration("mock"), MockProvider.configuration)
         for config, response in results:
-            self.assertIs(registry.configuration(config.provider_id), config)
+            self.assertEqual(registry.configuration(config.provider_id), config)
             self.assertIs(response.status, Status.SUCCESS)
             self.assertEqual(response.provider_id, config.provider_id)
 
@@ -398,6 +402,175 @@ class RegistryTests(unittest.TestCase):
                 self.assertIs(result.error, error)
                 self.assertNotIn(marker, repr(result))
                 self.assertEqual(stdout.getvalue() + stderr.getvalue(), "")
+
+
+class IntegrityTests(unittest.TestCase):
+    def test_registration_and_lookup_are_detached_and_validated(self):
+        registry = ProviderRegistry()
+        original = replace(MockProvider.configuration, max_output_chars=500)
+        provider = SpyProvider(original, result=MockProvider().generate(request()))
+        registry.register(provider)
+        restore_state(original, max_output_chars=0)
+        lookup = registry.configuration("mock")
+        self.assertIsNot(lookup, original)
+        self.assertEqual(lookup.max_output_chars, 500)
+        restore_state(lookup, max_output_chars=900, kind=ProviderKind.CLOUD)
+        self.assertEqual(registry.configuration("mock").max_output_chars, 500)
+        self.assertIs(registry.configuration("mock").kind, ProviderKind.TEST)
+        self.assertIs(execute(replace(request(), max_output_chars=600), registry).error, ErrorCode.LIMIT_EXCEEDED)
+        self.assertEqual(provider.calls, [])
+        self.assertIs(execute(request(), registry).status, Status.SUCCESS)
+        with self.assertRaisesRegex(ContractError, "^max_output_chars$"):
+            ProviderRegistry().register(provider)
+
+    def test_invalid_nested_request_state_is_rejected_before_adapter(self):
+        registry = ProviderRegistry()
+        provider = SpyProvider()
+        registry.register(provider)
+        query = request()
+        restore_state(query.messages[0], content="synthetic\x00")
+        with self.assertRaisesRegex(ContractError, "messages.content"):
+            execute(query, registry)
+        query = replace(request(), generation=GenerationParameters(top_p=0.5))
+        restore_state(query.generation, top_p=float("nan"))
+        with self.assertRaisesRegex(ContractError, "top_p"):
+            execute(query, registry)
+        self.assertEqual(provider.calls, [])
+
+    def test_restoring_adapter_request_ids_does_not_change_response_binding(self):
+        for field in ("request_id", "provider_id", "model_id"):
+            with self.subTest(field=field):
+                registry = ProviderRegistry()
+                query = request()
+                expected = replace(query)
+                calls = []
+
+                class RewritingProvider(MockProvider):
+                    def generate(self, adapter_request):
+                        calls.append(adapter_request)
+                        restore_state(adapter_request, **{field: "rewritten"})
+                        return super().generate(adapter_request)
+
+                registry.register(RewritingProvider())
+                result = execute(query, registry)
+                self.assertIs(result.error, ErrorCode.INVALID_RESPONSE)
+                self.assertEqual(query, expected)
+                self.assertEqual((result.request_id, result.provider_id, result.model_id),
+                                 (expected.request_id, expected.provider_id, expected.model_id))
+                self.assertEqual(len(calls), 1)
+
+    def test_adapter_cannot_raise_approved_output_or_time_limits(self):
+        for changes, clock, error in (
+            ({"max_output_chars": 500}, [0, 100], ErrorCode.LIMIT_EXCEEDED),
+            ({"timeout_ms": 1000}, [0, 10_000_000], ErrorCode.TIMEOUT),
+        ):
+            with self.subTest(changes=changes):
+                registry = ProviderRegistry()
+                query = replace(request(), max_output_chars=8, timeout_ms=10)
+
+                class RewritingProvider(MockProvider):
+                    def generate(self, adapter_request):
+                        restore_state(adapter_request, **changes)
+                        response = super().generate(adapter_request)
+                        return replace(response, content="Synthetic" if "max_output_chars" in changes else "Demo")
+
+                registry.register(RewritingProvider())
+                with patch("src.llm.provider.monotonic_ns", side_effect=clock):
+                    result = execute(query, registry)
+                self.assertIs(result.error, error)
+                self.assertIsNone(result.content)
+                self.assertEqual((query.max_output_chars, query.timeout_ms), (8, 10))
+
+    def test_response_snapshot_rejects_restored_invalid_state(self):
+        marker = "synthetic input marker"
+        for owner, changes in (
+            ("response", {"schema_version": 2}),
+            ("response", {"status": Status.ERROR}),
+            ("response", {"finish_reason": None}),
+            ("response", {"error": ErrorCode.UNAVAILABLE}),
+            ("response", {"provider_id": "../untrusted"}),
+            ("response", {"model_id": 3}),
+            ("response", {"request_id": "with space"}),
+            ("response", {"content": "x" * 16_001}),
+            ("response", {"metadata": {}}),
+            ("metadata", {"cost_currency": "USD"}),
+            ("metadata", {"output_tokens": {"value": 2}}),
+            ("input_tokens", {"value": -7}),
+            ("input_tokens", {"value": float("inf")}),
+            ("output_tokens", {"value": float("nan")}),
+            ("output_tokens", {"status": MetricStatus.UNAVAILABLE}),
+            ("duration_ns", {"status": MetricStatus.MEASURED, "value": -1}),
+            ("cost_micros", {"value": 0}),
+        ):
+            with self.subTest(owner=owner, field=next(iter(changes))):
+                query = request()
+                response = replace(MockProvider().generate(query), content=marker)
+                target = response if owner == "response" else response.metadata
+                if owner not in ("response", "metadata"):
+                    target = getattr(target, owner)
+                restore_state(target, **changes)
+                registry = ProviderRegistry()
+                adapter = SpyProvider(result=response)
+                registry.register(adapter)
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    result = execute(query, registry)
+                self.assertIs(result.error, ErrorCode.INVALID_RESPONSE)
+                self.assertIs(result.status, Status.ERROR)
+                self.assertIs(result.origin, Origin.DISPATCHER)
+                self.assertIsNone(result.content)
+                self.assertNotIn(marker, repr(result))
+                self.assertEqual(stdout.getvalue() + stderr.getvalue(), "")
+                self.assertEqual(adapter.calls, [query])
+
+    def test_response_with_uninitialized_slot_is_an_invalid_response(self):
+        query = request()
+        response = MockProvider().generate(query)
+        object.__delattr__(response.metadata.input_tokens, "value")
+        registry = ProviderRegistry()
+        registry.register(SpyProvider(result=response))
+        self.assertIs(execute(query, registry).error, ErrorCode.INVALID_RESPONSE)
+
+    def test_valid_execution_copies_request_and_response_nested_objects(self):
+        query = replace(request(), generation=GenerationParameters(temperature=1))
+        response = MockProvider().generate(query)
+        registry = ProviderRegistry()
+        adapter = SpyProvider(replace(MockProvider.configuration, supports_generation_parameters=True), result=response)
+        registry.register(adapter)
+        result = execute(query, registry)
+        self.assertIs(result.status, Status.SUCCESS)
+        self.assertIs(result.origin, Origin.SIMULATED)
+        received, = adapter.calls
+        self.assertEqual(received, query)
+        self.assertIsNot(received, query)
+        self.assertIsNot(received.messages[0], query.messages[0])
+        self.assertIsNot(received.generation, query.generation)
+        restore_state(received.messages[0], content="another synthetic message")
+        restore_state(received.generation, temperature=2)
+        self.assertNotEqual(received.messages, query.messages)
+        self.assertEqual(query.generation.temperature, 1)
+        self.assertIsNot(result.metadata, response.metadata)
+        original_tokens = result.metadata.input_tokens.value
+        restore_state(response.metadata.input_tokens, value=-1)
+        restore_state(response, content="changed")
+        self.assertEqual(result.metadata.input_tokens.value, original_tokens)
+        self.assertNotEqual(result.content, response.content)
+
+    def test_defaults_do_not_share_metadata_across_responses_or_metrics(self):
+        response = MockProvider(Scenario.UNAVAILABLE).generate(request())
+        first = replace(response, metadata=ExecutionMetadata())
+        second = replace(response, metadata=ExecutionMetadata())
+        restore_state(first.metadata.input_tokens, value=-1)
+        self.assertEqual(first.metadata.output_tokens, Metric())
+        self.assertEqual(second.metadata, ExecutionMetadata())
+        response_args = dict(
+            schema_version=1, request_id="synthetic", provider_id="mock", model_id="mock-nas-san-v1",
+            origin=Origin.SIMULATED, status=Status.ERROR, error=ErrorCode.UNAVAILABLE,
+        )
+        first = LLMResponse(**response_args)
+        second = LLMResponse(**response_args)
+        restore_state(first.metadata, cost_currency="USD")
+        self.assertIsNone(second.metadata.cost_currency)
 
 
 class OfflineIntegrationTests(unittest.TestCase):

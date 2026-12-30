@@ -38,9 +38,29 @@ w jednym procesie. Synchronizacja przyszłych agentów między procesami lub
 maszynami oraz bezpieczeństwo i współbieżność samego adaptera wymagają
 odrębnych mechanizmów.
 
+### Integralność danych na granicy adaptera
+
+Rejestr rekonstruuje i waliduje niezależną kopię konfiguracji przed
+zapisem. Publiczny odczyt zwraca kolejną kopię. Zmiany obiektu dostawcy
+lub zwróconej deklaracji nie zmieniają zarejestrowanych możliwości.
+
+Dyspozytor przed oceną polityki rekonstruuje i waliduje żądanie, w tym
+wiadomości i parametry generowania. Adapter otrzymuje osobną kopię.
+Zatwierdzona migawka zachowuje identyfikatory i limity używane do
+pomiaru czasu oraz oceny wyniku.
+
+Odpowiedź i wszystkie metryki są rekonstruowane i walidowane przed
+zastosowaniem zmierzonego czasu dyspozytora. Wadliwy stan zwraca
+`invalid_response` bez treści i szczegółów wyjątku. Odpowiedź dla
+klienta ma niezależne metadane. Te gwarancje chronią przed zmianami
+przez współdzielone referencje i wadliwym stanem kontraktów. Adaptery
+pozostają zaufanym kodem działającym we wspólnym procesie, bez izolacji
+od celowo złośliwego kodu. Producent danych powinien przekazać obiekt
+o ustalonym stanie na czas kopiowania.
+
 ## LLM Request v1
 
-Kontrakty są niemutowalnymi klasami danych Pythona z walidacją przy
+Kontrakty są klasami danych Pythona z `frozen=True` i walidacją przy
 tworzeniu. Wersja każdego z trzech głównych kontraktów to liczba całkowita
 `schema_version=1`. Konstruktor odrzuca brakujące pola wymagane, pola
 nadmiarowe oraz typy wymagające konwersji. Wartości wyliczeniowe przekazuje
@@ -213,3 +233,18 @@ Pełny przebieg wykonano poza sandboxem Windows ze względu na wymagane
 dowiązania testowe. Sprawdzono również demonstrację offline, gramatykę
 Python 3.13 w 66 plikach oraz LF, `git diff --check` i wzorce danych
 prywatnych w zakresie wszystkich 11 plików etapu 029.
+
+Poprawka po Code Review 029B obejmuje `src/llm/contracts.py`,
+`src/llm/provider.py`, `tests/test_llm_provider.py`, `docs/SECURITY.md`
+i ten dokument. Przed poprawką odtworzenie stanu żądania mogło zmienić
+powiązanie odpowiedzi, a zmiana obiektu dostawcy wpływała na rejestr.
+Zmieniona wersja odpowiedzi powodowała wyjątek poza granicą obsługi
+błędów, a ujemna metryka mogła przejść walidację. Regresje sprawdzają
+kopie na granicach, niezmienność zatwierdzonych limitów oraz odrzucanie
+wadliwych wersji, stanów, identyfikatorów i metryk.
+
+Na Pythonie 3.14.0 przeszło 29 testów LLM i pełna regresja 273 testów
+(265 bazowych i 8 nowych). Oba testy współbieżności przeszły po 25
+powtórzeń. Demonstracja PL/EN działała z zablokowanymi gniazdami i DNS.
+Sprawdzono gramatykę Python 3.13 w 66 plikach oraz LF,
+`git diff --check` i wzorce danych prywatnych w pięciu zmienionych plikach.

@@ -20,6 +20,9 @@ from .contracts import (
     ProviderKind,
     Sensitivity,
     Status,
+    snapshot_configuration,
+    snapshot_request,
+    snapshot_response,
 )
 
 
@@ -42,9 +45,7 @@ class ProviderRegistry:
         self._entries: dict[str, tuple[ProviderConfiguration, Callable[[LLMRequest], LLMResponse]]] = {}
 
     def register(self, provider: LLMProvider) -> None:
-        config = provider.configuration
-        if type(config) is not ProviderConfiguration:
-            raise ContractError("configuration")
+        config = snapshot_configuration(provider.configuration)
         generate = provider.generate
         if not callable(generate):
             raise ContractError("generate")
@@ -54,7 +55,7 @@ class ProviderRegistry:
             self._entries[config.provider_id] = (config, generate)
 
     def configuration(self, provider_id: str) -> ProviderConfiguration:
-        return self._resolve(provider_id)[0]
+        return snapshot_configuration(self._resolve(provider_id)[0])
 
     def _resolve(self, provider_id: str) -> tuple[ProviderConfiguration, Callable[[LLMRequest], LLMResponse]]:
         if type(provider_id) is not str:
@@ -76,7 +77,7 @@ def _permitted(request: LLMRequest, config: ProviderConfiguration) -> bool:
     )
 
 
-def _failure(request: LLMRequest, error: ErrorCode, duration: Metric = Metric()) -> LLMResponse:
+def _failure(request: LLMRequest, error: ErrorCode, duration: Metric | None = None) -> LLMResponse:
     return LLMResponse(
         schema_version=1,
         request_id=request.request_id,
@@ -85,14 +86,13 @@ def _failure(request: LLMRequest, error: ErrorCode, duration: Metric = Metric())
         origin=Origin.DISPATCHER,
         status=Status.ERROR,
         error=error,
-        metadata=ExecutionMetadata(duration_ns=duration),
+        metadata=ExecutionMetadata(duration_ns=duration if duration is not None else Metric()),
     )
 
 
 def execute(request: LLMRequest, registry: ProviderRegistry) -> LLMResponse:
     """Return a checked proposal or a provider-independent failure."""
-    if type(request) is not LLMRequest:
-        raise ContractError("request")
+    request = snapshot_request(request)
     try:
         config, generate = registry._resolve(request.provider_id)
     except ContractError:
@@ -106,11 +106,12 @@ def execute(request: LLMRequest, registry: ProviderRegistry) -> LLMResponse:
     if request.timeout_ms > config.max_timeout_ms or request.max_output_chars > config.max_output_chars:
         return _failure(request, ErrorCode.LIMIT_EXCEEDED)
 
+    adapter_request = snapshot_request(request)
     started = monotonic_ns()
     error = None
     response = None
     try:
-        response = generate(request)
+        response = generate(adapter_request)
     except TimeoutError:
         error = ErrorCode.TIMEOUT
     except ContractError:
@@ -122,11 +123,14 @@ def execute(request: LLMRequest, registry: ProviderRegistry) -> LLMResponse:
         return _failure(request, ErrorCode.TIMEOUT, duration)
     if error is not None:
         return _failure(request, error, duration)
-    if (type(response) is not LLMResponse or response.origin is not Origin.SIMULATED
-            or response.request_id != request.request_id or response.provider_id != request.provider_id
-            or response.model_id != request.model_id
-            or response.error in (ErrorCode.POLICY_DENIED, ErrorCode.UNKNOWN_PROVIDER)):
+    try:
+        response = snapshot_response(response)
+        if (response.origin is not Origin.SIMULATED or response.request_id != request.request_id
+                or response.provider_id != request.provider_id or response.model_id != request.model_id
+                or response.error in (ErrorCode.POLICY_DENIED, ErrorCode.UNKNOWN_PROVIDER)):
+            return _failure(request, ErrorCode.INVALID_RESPONSE, duration)
+        if response.content is not None and len(response.content) > request.max_output_chars:
+            return _failure(request, ErrorCode.LIMIT_EXCEEDED, duration)
+        return replace(response, metadata=replace(response.metadata, duration_ns=duration))
+    except ContractError:
         return _failure(request, ErrorCode.INVALID_RESPONSE, duration)
-    if response.content is not None and len(response.content) > request.max_output_chars:
-        return _failure(request, ErrorCode.LIMIT_EXCEEDED, duration)
-    return replace(response, metadata=replace(response.metadata, duration_ns=duration))

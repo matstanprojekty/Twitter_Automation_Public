@@ -2,7 +2,7 @@
 
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 MAX_MESSAGES = 32
@@ -218,10 +218,10 @@ class Metric:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ExecutionMetadata:
-    input_tokens: Metric = Metric()
-    output_tokens: Metric = Metric()
-    duration_ns: Metric = Metric()
-    cost_micros: Metric = Metric()
+    input_tokens: Metric = field(default_factory=Metric)
+    output_tokens: Metric = field(default_factory=Metric)
+    duration_ns: Metric = field(default_factory=Metric)
+    cost_micros: Metric = field(default_factory=Metric)
     cost_currency: str | None = None
 
     def __post_init__(self) -> None:
@@ -245,7 +245,7 @@ class LLMResponse:
     content: str | None = field(default=None, repr=False)
     finish_reason: FinishReason | None = None
     error: ErrorCode | None = None
-    metadata: ExecutionMetadata = ExecutionMetadata()
+    metadata: ExecutionMetadata = field(default_factory=ExecutionMetadata)
 
     def __post_init__(self) -> None:
         _version(self.schema_version)
@@ -269,3 +269,46 @@ class LLMResponse:
                 _require(metric.status is not MetricStatus.MEASURED, "token usage")
                 if self.origin is Origin.DISPATCHER:
                     _require(metric.status is MetricStatus.UNAVAILABLE, "token usage")
+
+
+def snapshot_configuration(configuration: ProviderConfiguration) -> ProviderConfiguration:
+    """Rebuild a declaration whose fields contain only scalar and tuple values."""
+    _require(type(configuration) is ProviderConfiguration, "configuration")
+    try:
+        return replace(configuration)
+    except AttributeError:
+        raise ContractError("configuration") from None
+
+
+def snapshot_request(request: LLMRequest) -> LLMRequest:
+    """Rebuild and validate the request and its nested values before execution."""
+    _require(type(request) is LLMRequest, "request")
+    try:
+        messages = request.messages
+        generation = request.generation
+        _require(type(messages) is tuple and 1 <= len(messages) <= MAX_MESSAGES, "messages")
+        _require(all(type(message) is Message for message in messages), "messages")
+        _require(generation is None or type(generation) is GenerationParameters, "generation")
+        return replace(
+            request,
+            messages=tuple(replace(message) for message in messages),
+            generation=replace(generation) if generation is not None else None,
+        )
+    except AttributeError:
+        raise ContractError("request") from None
+
+
+def snapshot_response(response: LLMResponse) -> LLMResponse:
+    """Rebuild and validate adapter-owned data before using or normalizing it."""
+    _require(type(response) is LLMResponse, "response")
+    try:
+        metadata = response.metadata
+        _require(type(metadata) is ExecutionMetadata, "metadata")
+        metrics = {}
+        for name in ("input_tokens", "output_tokens", "duration_ns", "cost_micros"):
+            metric = getattr(metadata, name)
+            _require(type(metric) is Metric, name)
+            metrics[name] = replace(metric)
+        return replace(response, metadata=replace(metadata, **metrics))
+    except AttributeError:
+        raise ContractError("response") from None
