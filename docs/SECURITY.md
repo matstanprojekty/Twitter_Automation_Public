@@ -174,6 +174,27 @@ Wyniki są przeznaczone do ręcznego przeglądu.
   scenariuszu oraz bramki QA pozostają w odpowiednich silnikach.
   [Kontrakty, limity i model zaufania](AI_PROPOSAL_INTEGRATION.md)
 
+### AI Proposal Review & Import
+
+- Decyzje zapisuj jawnym poleceniem dla identyfikatora rewizji, sumy
+  treści i aktualnego tokena stanu. Identyfikator operatora jest deklaracją
+  w zaufanym workspace. Ochrona dostępu do plików pozostaje obowiązkiem
+  operatora.
+- Rejestr SQLite wiąże historię i aktualny stan. Sprawdza zgodność
+  rewizji 1 z oryginałem, następstwo rewizji oraz powiązania decyzji.
+  Kontrole spójności opierają się na zaufanym workspace. Przywrócenie
+  zgodnej starszej kopii rejestru i zależności może odtworzyć dawny stan.
+- Po zapisie tymczasowym eksport ponownie sprawdza aktualny stan,
+  oryginał i zależności przed zmianą nazwy katalogu. SQLite blokuje
+  współbieżny zapis rejestru w końcowej fazie. Zewnętrzny zapis
+  zależności po jej odczycie pozostaje możliwy. Koordynuj takie zapisy
+  i ponawiaj walidację przed każdym użyciem.
+- Pakiet importu zawiera treść w formacie propozycji, autorstwo AI
+  i `production_handoff_allowed: false`. Natywne manifesty istnieją
+  wyłącznie w pamięci walidatora. Operator z dostępem do treści
+  nadal może ręcznie skonstruować odrębny manifest.
+  [Stany, import i granice ochrony](AI_PROPOSAL_REVIEW_IMPORT.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git

@@ -23,8 +23,10 @@ syntetycznych odpowiada lokalny operator.
    zaobserwowanymi zależnościami.
 4. Pakiet trafia do ręcznej oceny ze statusem `pending_manual_review`.
    Człowiek ocenia poprawność merytoryczną, adekwatność dowodów, narrację
-   i instrukcje wizualne. Decyzje Research Approval i Script Approval
-   wymagają jawnych czynności operatora w odpowiednich silnikach.
+   i instrukcje wizualne. [Etap 030A.2](AI_PROPOSAL_REVIEW_IMPORT.md)
+   zapisuje edycje i decyzje dla konkretnych rewizji w odrębnym rejestrze
+   oraz przygotowuje demonstracyjny pakiet importu. Decyzje Research Approval
+   i Script Approval wymagają jawnych czynności operatora w odpowiednich silnikach.
 5. Przyszłe przekazanie do produkcji wymaga odrębnej integracji i
    istniejących bramek. Pakiet 030A ma zawsze
    `production_handoff_allowed: false`. Moduł działa poza Production Pipeline.
@@ -66,8 +68,9 @@ aktualne decyzje dla wszystkich przywołanych twierdzeń. Szkic przechowuje
 identyfikatory źródeł, zakresy dowodów, wersje i sumy użytych decyzji.
 Semantyczne powiązanie narracji z dowodami należy do oceny redakcyjnej.
 Dokument zapisuje `authorship: simulated_ai` i pozostaje w AI Proposal
-Package. Etap 030B może dodać jawny import przejrzanych szkiców z
-zachowaniem pochodzenia i śladu edycji.
+Package. Etap 030A.2 zachowuje autorstwo i ślad edycji w osobnych
+rewizjach i pakiecie importu. Jawne przekazanie do Script Production
+Engine wymaga uzgodnienia wersjonowanego kontraktu autorstwa.
 
 ### AI Proposal Package v1
 

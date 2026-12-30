@@ -79,9 +79,12 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
   [LLM Provider Abstraction MVP](LLM_PROVIDER_ABSTRACTION.md)
 - Etap 030A dodaje osobne szkice Research i Script na danych syntetycznych,
   z walidacją domenową i kontrolą aktualności. [AI Proposal Integration MVP](AI_PROPOSAL_INTEGRATION.md)
-- W etapie 030B zaprojektować jawne przekazanie przejrzanego szkicu do
-  odpowiedniego silnika. Powiązać decyzję redakcyjną z sumą szkicu i zachować
-  pochodzenie AI także po zmianach wprowadzonych przez człowieka.
+- Etap 030A.2 dodaje ręczny przegląd, rewizje, decyzje operatora i
+  demonstracyjne pakiety importu z zachowaniem pochodzenia AI.
+  [AI Proposal Review & Import MVP](AI_PROPOSAL_REVIEW_IMPORT.md)
+- W etapie 030B zaprojektować jawne przekazanie aktualnego pakietu importu
+  do odpowiedniego silnika. Uzgodnić wersjonowane rozszerzenie autorstwa
+  Script Package oraz obsługę pochodzenia w jego odbiorcach.
 
 - Ocenić lokalnego dostawcę inferencji przez udokumentowany interfejs API.
   Przed integracją określić uwierzytelnianie, izolację i limity zasobów.

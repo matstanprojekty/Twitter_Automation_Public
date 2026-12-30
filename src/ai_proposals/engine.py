@@ -215,7 +215,7 @@ def _read_response(data):
     })
 
 
-def _read(workspace, directory, proposal_id):
+def _read(workspace, directory, proposal_id, *, snapshot=False):
     try:
         index, _ = read_object(directory, INDEX, "proposal_index", 1024)
         package, digest = read_object(directory, PACKAGE, "proposal_package", MAX_PACKAGE_BYTES)
@@ -242,18 +242,27 @@ def _read(workspace, directory, proposal_id):
         require_match(package, expected, PACKAGE)
     except ResearchError:
         raise ProposalError(Code.INTEGRITY) from None
-    return package
+    return (package, digest, state) if snapshot else package
 
 
 def load(workspace: Path, proposal_id: str) -> dict:
     """Revalidate bytes, contract, provenance and current dependencies without invoking LLM."""
+    return _load(workspace, proposal_id, snapshot=False)
+
+
+def load_snapshot(workspace: Path, proposal_id: str) -> tuple[dict, str, tuple]:
+    """Return the validated proposal, its byte digest and the domain validation context."""
+    return _load(workspace, proposal_id, snapshot=True)
+
+
+def _load(workspace, proposal_id, *, snapshot):
     try:
         run_identity(proposal_id)
         workspace = local_workspace(workspace)
         directory = local_workspace(workspace / "output" / NAMESPACE / proposal_id)
     except (ResearchError, OSError):
         raise ProposalError(Code.STORAGE) from None
-    return _read(workspace, directory, proposal_id)
+    return _read(workspace, directory, proposal_id, snapshot=snapshot)
 
 
 def generate(
