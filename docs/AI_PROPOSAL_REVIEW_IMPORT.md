@@ -90,9 +90,15 @@ Przekaż dane operatora przez `--operator-id`, `--date` i `--rationale`.
 Przy symulacji dodaj `--simulated`. Aby edytować szkic, zapisz wyłącznie
 obiekt `review.revision.content` do osobnego pliku JSON, zmień treść,
 zwaliduj ją i zapisz rewizję. Do decyzji przepisz identyfikator rewizji,
-sumę treści i token z najnowszego odczytu. Błąd polecenia zwraca kod 1.
+sumę treści i token z najnowszego odczytu.
 Python API w `src.ai_proposals.review` udostępnia te same operacje.
 `decide` przyjmuje jawną akcję i rekord operatora.
+
+| Kod wyjścia CLI | Znaczenie |
+| --- | --- |
+| `0` | Operacja zakończona pomyślnie. |
+| `1` | Błąd domenowy, w tym `IMPORT_BLOCKED`, albo błąd dostępu do plików workspace. |
+| `2` | Błąd argumentów CLI. `argparse` wypisuje składnię i diagnostykę. |
 
 ## Zapis i granice ochrony
 
@@ -120,18 +126,34 @@ ponownie pobiera blokadę zapisu SQLite i sprawdza bieżącą rewizję,
 decyzję, SHA-256 treści, Research Package, decyzje Research Approval
 i pozostałe przypięte zależności. Porównuje zapisane bajty z pakietem
 odtworzonym z bieżącego stanu. Przy zgodności udostępnia plik przez
-zmianę nazwy katalogu pod `workspace/output/reviewed-ai-imports/<id>/`,
-trzymając blokadę aż do zmiany nazwy. Wykryta niezgodność przerywa
-eksport i sprząta jego katalog tymczasowy. Poprzednie pakiety pozostają
-dostępne do celów historycznych.
+atomową zmianę nazwy katalogu pod `workspace/output/reviewed-ai-imports/<id>/`.
+Blokada SQLite pozostaje aktywna podczas zmiany nazwy oraz odczytu
+i porównania bajtów pod ścieżką docelową. Komenda zwraca ścieżkę po
+zgodnym odczycie. Jeśli nie można potwierdzić zgodności, zwraca
+`INVALID_IMPORT` i próbuje przenieść swój katalog z powrotem do
+katalogu tymczasowego do posprzątania. Weryfikacja tożsamości katalogu
+ogranicza sprzątanie do katalogu bieżącego eksportu. Jeśli przeniesienie
+jest niemożliwe, niesprawdzony katalog może zostać na dysku. Poprzednie
+pakiety pozostają dostępne do celów historycznych.
 
 SQLite i system plików mają osobne gwarancje. Odczyty Research Package,
 kopii źródeł i decyzji nie tworzą wspólnej migawki. Proces spoza rejestru
 może zmienić zależność po jej ostatnim odczycie, jeszcze przed zmianą
-nazwy katalogu. Przemijająca zmiana między odczytami również może
-pozostać niewykryta. Koordynuj zewnętrzne zapisy podczas walidacji,
-eksportu i użycia pakietu oraz ponownie sprawdzaj aktualność przed
-każdym użyciem.
+nazwy katalogu. Katalog docelowy staje się widoczny przed końcowym
+odczytem. Proces z dostępem do zapisu może także zmienić plik po tym
+odczycie, a przemijająca zmiana między odczytami może pozostać
+niewykryta. Koordynuj zewnętrzne zapisy podczas walidacji, eksportu
+i użycia pakietu. Przed każdym użyciem ponów walidację.
+
+Tryb `xb` zapewnia wyłączne utworzenie pliku na Windows i Linuksie.
+Blokada SQLite koordynuje operacje rejestru, a uprawnienia do workspace
+kontrolują dostęp innych procesów. Na lokalnym systemie plików Linuksa
+`flock` wymaga współpracy zapisujących procesów. Windows pozwala
+ograniczyć współdzielenie przez `CreateFileW` na czas życia uchwytu.
+Tryb współdzielenia wpływa również na operacje zmiany nazwy. Te
+mechanizmy mają różne gwarancje. Eksport korzysta ze wspólnej ścieżki
+opartej na zamknięciu pliku, zmianie nazwy katalogu na tym samym
+systemie plików i odczycie pod ścieżką docelową. [Tryby otwarcia w Pythonie](https://docs.python.org/3/library/functions.html#open), [`flock` na Linuksie](https://man7.org/linux/man-pages/man2/flock.2.html), [`CreateFileW` na Windows](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
 
 Sumy i kontrole semantyczne wykrywają niespójności w zaufanym workspace.
 Uwierzytelnienie historii i operatora wymagałoby niezależnego mechanizmu.
@@ -204,6 +226,8 @@ architektury, roadmapy i bezpieczeństwa.
 | A | Script Engine przyjął manifest wyjęty z eksportu przed cofnięciem akceptacji i zapisał `authorship: manual`. | Oficjalny odczyt zwraca pakiet przygotowawczy. Research i Script odrzucają bezpośrednio podany pakiet, rewizję i treść. Cofnięcie akceptacji blokuje późniejsze użycie eksportu. |
 | B | W trakcie zapisu Research Approval zmieniono na `rejected`. Eksport zwrócił ścieżkę, a późniejszy odczyt wykazał `stale`. | Kontrola przed zmianą nazwy blokuje udostępnienie po zmianie zależności, rewizji lub cofnięciu decyzji oraz po podmianie pliku tymczasowego. Wcześniejsze pliki pozostają dostępne. Walidacja wykrywa też zmianę po poprawnym udostępnieniu. |
 | C | Rewizja 1 z podmienioną treścią, `edit: null` i przeliczonymi sumami została zaakceptowana przez odczyt stanu. | Odczyt i eksport odrzucają niezgodność z oryginałem. Testy obejmują też błędnego poprzednika, brak metadanych edycji, ponowne użycie identyfikatora oraz niepoprawne historyczne dane i powiązania decyzji. |
+| P2 | Nadpisanie pliku przez `{}` tuż przed zmianą nazwy katalogu skutkowało zwróceniem ścieżki do niepoprawnego pakietu. | Ta sama podmiana kończy się `INVALID_IMPORT`. Test potwierdza sprzątnięcie wadliwego eksportu i ponowną walidację wcześniejszego pakietu. |
+| P3 | Opis CLI wymieniał jeden kod błędu. | Testy potwierdzają kod 0 dla sukcesu, kod 1 po cofnięciu akceptacji i kod 2 przy braku obowiązkowego argumentu. |
 
 Po audycie pełna regresja na Pythonie 3.14.0 zaliczyła 325 testów
 (317 bazowych i 8 nowych). Osobny przebieg zaliczył 24 testy
@@ -217,3 +241,14 @@ instalacji interpretera. Wszystkie 14 zmienionych plików przeszło
 kontrolę UTF-8 bez BOM, LF, białych znaków i `git diff --check`.
 Przegląd zakresu danych publicznych potwierdził, że wyniki demonstracji
 i rejestr pozostają w ignorowanym `workspace/`.
+
+Po poprawce 030A.2-C na Windows i Pythonie 3.14.0 przeszło 327
+testów pełnej regresji, w tym 26 testów Review & Import i 28 testów
+AI Proposal Integration, które uruchomiono również osobno. Kody
+CLI 0, 1 i 2 potwierdzono w osobnych procesach. Ponowiono pokaz
+PL/EN z zablokowanymi gniazdami i DNS. Gramatykę Python 3.13
+sprawdzono w 76 plikach. Trzy zmienione pliki przeszły kontrolę
+UTF-8, LF i `git diff --check`. Przegląd diffu objął sekrety
+i prywatne ścieżki, a wygenerowane wyniki pozostały w ignorowanym
+workspace. Zachowanie na Linuksie oceniono na podstawie semantyki
+systemu plików i dokumentacji platformy.

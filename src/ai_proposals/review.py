@@ -223,8 +223,33 @@ def _import_document(current):
     }
 
 
+def _publish_import(staged, destination, expected):
+    identity = staged.lstat()
+    try:
+        publish_directory(staged, destination)
+    except (OSError, ResearchError):
+        raise ReviewError("INVALID_IMPORT: could not publish import package") from None
+
+    try:
+        if os.path.samestat(identity, destination.lstat()) and (
+            read_local(destination, IMPORT_FILE, ".json", MAX_BYTES, IMPORT_FILE) == expected
+        ):
+            return
+    except (OSError, ResearchError):
+        pass
+
+    # Return only our directory to the temporary parent for normal cleanup.
+    # An external process may have replaced it or may prevent the move.
+    try:
+        if os.path.samestat(identity, destination.lstat()):
+            destination.rename(staged)
+    except OSError:
+        raise ReviewError("INVALID_IMPORT: published export failed verification and cleanup") from None
+    raise ReviewError("INVALID_IMPORT: published export failed verification")
+
+
 def prepare_import(workspace: Path, proposal_id: str, *, expected_state_sha256: str) -> Path:
-    """Publish a new immutable local export after validating the current approval."""
+    """Publish and verify a local export of the currently approved revision."""
     with _current(workspace, proposal_id) as (_, events, _):
         _require_current(events[-1], expected_state_sha256)
         raw = json_bytes(_import_document(events[-1]))
@@ -242,17 +267,14 @@ def prepare_import(workspace: Path, proposal_id: str, *, expected_state_sha256: 
             readback = read_local(staged, IMPORT_FILE, ".json", MAX_BYTES, IMPORT_FILE)
             if readback != raw:
                 raise ReviewError("INVALID_IMPORT: export readback differed")
-            # Reacquire the writer lock after staging and hold it through the rename.
+            # Hold the writer lock through the rename and verification at the final path.
             with _current(workspace, proposal_id) as (_, events, _):
                 current = events[-1]
                 _require_current(current, expected_state_sha256)
                 expected = json_bytes(_import_document(current))
                 if read_local(staged, IMPORT_FILE, ".json", MAX_BYTES, IMPORT_FILE) != expected:
                     raise ReviewError("INVALID_IMPORT: export differs from the current approved state")
-                try:
-                    publish_directory(staged, path)
-                except OSError:
-                    raise ReviewError("INVALID_IMPORT: could not publish import package") from None
+                _publish_import(staged, path, expected)
     except OSError:
         raise ReviewError("INVALID_IMPORT: could not write import package") from None
     return path / IMPORT_FILE

@@ -4,9 +4,10 @@ import json
 import sqlite3
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, redirect_stderr
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -383,6 +384,27 @@ class ReviewTests(unittest.TestCase):
         earlier = self._assert_staging_blocked(proposal_id, approved, corrupt, "^INVALID_IMPORT:")
         self.assertEqual(review.validate_import(self.workspace, proposal_id, earlier)["review_status"], "approved")
 
+    def test_bytes_changed_immediately_before_rename_fail_published_verification(self):
+        path, pending = self._propose()
+        proposal_id = path.parent.name
+        approved = self._decide(proposal_id, pending)
+        previous = self._export(proposal_id, approved)
+        previous_bytes = previous.read_bytes()
+        publish = review.publish_directory
+
+        def mutate_then_rename(staged, destination):
+            (staged / review.IMPORT_FILE).write_bytes(b"{}")
+            publish(staged, destination)
+            self.assertEqual((destination / review.IMPORT_FILE).read_bytes(), b"{}")
+
+        with patch.object(review, "publish_directory", side_effect=mutate_then_rename) as rename:
+            with self.assertRaisesRegex(ReviewError, "^INVALID_IMPORT: published export failed verification$"):
+                self._export(proposal_id, approved)
+            rename.assert_called_once()
+        self.assertEqual(list(previous.parent.parent.iterdir()), [previous.parent])
+        self.assertEqual(previous.read_bytes(), previous_bytes)
+        self.assertEqual(review.validate_import(self.workspace, proposal_id, previous)["review_status"], "approved")
+
     def test_rehashed_initial_revision_cannot_rewrite_ai_origin(self):
         path, pending = self._propose()
         proposal_id = path.parent.name
@@ -565,6 +587,14 @@ class ReviewTests(unittest.TestCase):
         with patch("builtins.print") as printed:
             self.assertEqual(review_cli.main([*args, "validate-import", proposal_id, exported["package"]]), 1)
             self.assertIn("IMPORT_BLOCKED", str(printed.call_args.args[0]))
+
+    def test_cli_missing_argument_exits_two(self):
+        stderr = StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as caught:
+            review_cli.main(["prepare-import", "a" * 32])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("usage:", stderr.getvalue())
+        self.assertIn("--state-sha256", stderr.getvalue())
 
     def test_bilingual_demo_runs_without_network(self):
         with patch("socket.socket", side_effect=AssertionError("network socket")), (
