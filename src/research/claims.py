@@ -3,6 +3,10 @@
 from .validation import ResearchError, human_review, identifier, items, record, string, strings, unique
 
 
+class ClaimReferenceError(ResearchError):
+    """A claim points outside its validated questions, sources or evidence."""
+
+
 def validate_claim(value: object, field: str, question_ids: set[str], source_ids: set[str]) -> dict:
     claim = record(value, field, (
         "claim_id text question_id source_ids evidence assessment notes discrepancies"
@@ -11,12 +15,12 @@ def validate_claim(value: object, field: str, question_ids: set[str], source_ids
     string(claim["text"], f"{field}.text", 2000)
     question_id = identifier(claim["question_id"], f"{field}.question_id")
     if question_id not in question_ids:
-        raise ResearchError(f"{field}.question_id: pytanie nie istnieje w manifeście")
+        raise ClaimReferenceError(f"{field}.question_id: pytanie nie istnieje w manifeście")
     linked_sources = items(claim["source_ids"], f"{field}.source_ids", 0, 32)
     for index, value in enumerate(linked_sources):
         name = f"{field}.source_ids[{index}]"
         if identifier(value, name) not in source_ids:
-            raise ResearchError(f"{name}: źródło nie istnieje w manifeście")
+            raise ClaimReferenceError(f"{name}: źródło nie istnieje w manifeście")
     unique(linked_sources, f"{field}.source_ids")
 
     spans = set()
@@ -25,16 +29,16 @@ def validate_claim(value: object, field: str, question_ids: set[str], source_ids
         evidence = record(value, name, "source_id start end quote")
         source_id = identifier(evidence["source_id"], f"{name}.source_id")
         if source_id not in linked_sources:
-            raise ResearchError(f"{name}.source_id: źródło nie jest powiązane z twierdzeniem")
+            raise ClaimReferenceError(f"{name}.source_id: źródło nie jest powiązane z twierdzeniem")
         start, end = evidence["start"], evidence["end"]
         if type(start) is not int or type(end) is not int or not 0 <= start < end:
             raise ResearchError(f"{name}: wymagany niepusty zakres liczb całkowitych")
         quote = string(evidence["quote"], f"{name}.quote", 4096)
         if end - start != len(quote):
-            raise ResearchError(f"{name}: długość cytatu nie odpowiada zakresowi")
+            raise ClaimReferenceError(f"{name}: długość cytatu nie odpowiada zakresowi")
         span = (source_id, start, end)
         if span in spans:
-            raise ResearchError(f"{name}: powtórzony zakres dowodu")
+            raise ClaimReferenceError(f"{name}: powtórzony zakres dowodu")
         spans.add(span)
 
     strings(claim["notes"], f"{field}.notes", 0, 16, 1000)
@@ -52,9 +56,9 @@ def resolve_claims(claims: list[dict], texts: dict[str, str]) -> list[dict]:
             start, end = span["start"], span["end"]
             field = f"claims[{index}].evidence[{number}]"
             if end > len(text):
-                raise ResearchError(f"{field}: zakres kończy się poza źródłem")
+                raise ClaimReferenceError(f"{field}: zakres kończy się poza źródłem")
             if text[start:end] != span["quote"]:
-                raise ResearchError(f"{field}: cytat różni się od zapisanego fragmentu")
+                raise ClaimReferenceError(f"{field}: cytat różni się od zapisanego fragmentu")
             covered.add(span["source_id"])
         if not covered:
             status = "missing"

@@ -77,9 +77,11 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 - Etap 029 wprowadza wersjonowane kontrakty, rejestr dostawców, domyślną
   politykę offline i symulacje NAS vs. SAN PL/EN poza pipeline’em.
   [LLM Provider Abstraction MVP](LLM_PROVIDER_ABSTRACTION.md)
-- W proponowanym etapie 030 przygotować osobny przepływ szkicu na danych
-  syntetycznych, z utrwaleniem pochodzenia i walidacją przez istniejący
-  silnik przed ręczną decyzją.
+- Etap 030A dodaje osobne szkice Research i Script na danych syntetycznych,
+  z walidacją domenową i kontrolą aktualności. [AI Proposal Integration MVP](AI_PROPOSAL_INTEGRATION.md)
+- W etapie 030B zaprojektować jawne przekazanie przejrzanego szkicu do
+  odpowiedniego silnika. Powiązać decyzję redakcyjną z sumą szkicu i zachować
+  pochodzenie AI także po zmianach wprowadzonych przez człowieka.
 
 - Ocenić lokalnego dostawcę inferencji przez udokumentowany interfejs API.
   Przed integracją określić uwierzytelnianie, izolację i limity zasobów.

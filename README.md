@@ -105,6 +105,7 @@ The shared QA stage validates the production package before the pipeline present
 | Subtitle Engine | Implemented MVP | Generate offline SRT and WebVTT from scene text and local WAV, using estimated or operator-provided timing. Each package waits for manual review. [Subtitle Engine](docs/SUBTITLE_ENGINE.md) |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
 | LLM Provider Abstraction | Offline MVP | Validates versioned contracts and dispatches explicitly selected synthetic test requests. [Contracts and demo](docs/LLM_PROVIDER_ABSTRACTION.md) |
+| AI Proposal Integration | Offline MVP | Validates simulated Research and Script proposals in Polish and English and saves standalone drafts for manual review. [Contracts and NAS vs. SAN demo](docs/AI_PROPOSAL_INTEGRATION.md) |
 | Quality Assurance Engine | Implemented MVP | Check local production packages and rendered media, track integrity and stale evidence, and save findings for manual review. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
 | Production Pipeline | Implemented MVP | Run the seven local engines with operator gates, restartable state and full technical QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archive and end-to-end validation | Planned | Archive approved packages in controlled local storage and verify the full bilingual workflow from a single idea. [Roadmap](docs/ROADMAP.md) |

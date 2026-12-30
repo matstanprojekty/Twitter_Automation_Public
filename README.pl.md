@@ -105,6 +105,7 @@ Wspólny etap QA waliduje pakiet produkcyjny, zanim pipeline przedstawi MP4 i os
 | Subtitle Engine | Wdrożone MVP | Lokalne SRT i WebVTT z tekstów scen i plików WAV, z czasami szacowanymi lub podanymi przez operatora. Pakiet oczekuje na ręczny przegląd. [Silnik napisów](docs/SUBTITLE_ENGINE.md) |
 | Orkiestracja OpenBot i integracja modeli | Planowane | Koordynacja etapów i akceptacji, obsługa lokalnej inferencji i API chmurowych oraz generowanie wspomagane wyszukiwaniem (RAG). |
 | LLM Provider Abstraction | MVP offline | Waliduje wersjonowane kontrakty i obsługuje jawnie kierowane żądania na danych syntetycznych. [Kontrakty i demonstracja](docs/LLM_PROVIDER_ABSTRACTION.md) |
+| AI Proposal Integration | MVP offline | Waliduje symulowane propozycje Research i Script w PL/EN oraz zapisuje odrębne szkice do ręcznej oceny. [Kontrakty i pokaz NAS vs. SAN](docs/AI_PROPOSAL_INTEGRATION.md) |
 | Quality Assurance Engine | Wdrożone MVP | Kontroluje lokalne pakiety i wyrenderowane materiały, sprawdza ich integralność i aktualność oraz zapisuje ustalenia do ręcznego przeglądu. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
 | Production Pipeline | Wdrożone MVP | Uruchamia siedem lokalnych silników z decyzjami operatora, wznawianiem przebiegu i pełnym QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archiwum i walidacja end-to-end | Planowane | Archiwizacja zatwierdzonych pakietów w kontrolowanym magazynie lokalnym i sprawdzenie pełnego przepływu dwujęzycznego od pojedynczego pomysłu. [Roadmapa](docs/ROADMAP.md) |
