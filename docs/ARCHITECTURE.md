@@ -36,6 +36,10 @@ Production Pipeline spina siedem silników stałym lokalnym grafem.
 Rejestruje wejścia, wyniki i decyzje w osobnych rewizjach przebiegu.
 [Kontrakt i mapa przepływu](PRODUCTION_PIPELINE.md)
 
+LLM Provider Abstraction udostępnia kontrakty żądań, odpowiedzi i konfiguracji
+oraz rejestr dostawców. Obecny adapter obsługuje syntetyczne scenariusze
+testowe offline poza grafem produkcyjnym. [Kontrakty i demonstracja](LLM_PROVIDER_ABSTRACTION.md)
+
 ## Komponenty i odpowiedzialności
 
 - **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
@@ -91,10 +95,12 @@ odrębne znaczenie. Odbiorca produkcyjny może pobrać twierdzenia dopuszczone
 z aktualnych decyzji dla danych produkcyjnych. Pakiet demonstracyjny pozwala
 przećwiczyć taki przegląd w osobnym trybie.
 
-Interfejs `SourceProvider` służy do odczytu materiału. Analiza LLM powinna
-korzystać z osobnego interfejsu do proponowania twierdzeń i cytatów.
-Walidator pozostaje wspólny dla danych użytkownika oraz przyszłych propozycji
-modelu, a udokumentowane oceny są nadal dostarczane przez człowieka.
+Interfejs `SourceProvider` służy do odczytu materiału. Osobny interfejs
+`LLMProvider` przyjmuje wiadomości tekstowe i zwraca propozycje powiązane
+z żądaniem. Przyszłe integracje Research i Script mogą wywołać
+`src.llm.provider.execute` przed przygotowaniem szkicu. Walidatory
+silników i ręczne decyzje pozostają obowiązkowe dla każdego szkicu
+używanego w produkcji.
 
 ### Scenariusz i przyszłe przekazanie do produkcji
 
@@ -218,6 +224,7 @@ zostaną doprecyzowane przed implementacją.
 | `config/` | jawna konfiguracja projektu bez sekretów |
 | `workflows/` | definicje etapów i przekazywania zadań |
 | `src/research/` | lokalne źródła, twierdzenia, dowody i pakiet researchu |
+| `src/llm/` | kontrakty LLM, rejestr, polityka wykonania i demonstracja offline |
 | `src/script/` | walidacja scen, powiązanie z researchem i pakiet scenariusza |
 | `src/graphics/` | walidacja manifestu i renderowanie plansz PNG |
 | `src/audio/` | manifest narracji, dostawcy TTS, normalizacja, kontrola i raportowanie |

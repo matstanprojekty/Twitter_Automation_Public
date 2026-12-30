@@ -133,6 +133,29 @@ Wyniki są przeznaczone do ręcznego przeglądu.
   zmiennych środowiska. Diagnostykę oraz dane wejściowe przechowuj lokalnie.
   [Integralność, bramki i granice MVP](PRODUCTION_PIPELINE.md)
 
+### LLM Provider Abstraction
+
+- Przed wywołaniem dyspozytor sprawdza deklaracje żądania i zarejestrowaną
+  konfigurację. Wymaga zakresu `offline_test`, klasy `synthetic` i jawnie
+  wybranego dostawcy testowego, który deklaruje brak sieci i opłat.
+  Niespełnienie tych warunków blokuje wywołanie.
+- Klient odpowiada za poprawne sklasyfikowanie danych. Dyspozytor
+  sprawdza pole klasyfikacji, a ocena rzeczywistej wrażliwości treści
+  należy do klienta.
+- Rejestruj jawnie wyłącznie zaufany kod adapterów. Adapter działa
+  w tym samym procesie. Kopiowanie i rewalidacja zabezpieczają dane
+  kontraktu przed zmianami przez współdzielone referencje. Izolacja
+  niezaufanego lub celowo złośliwego kodu wymaga osobnego mechanizmu.
+- Dyspozytor ocenia upływ limitu po powrocie adaptera i odrzuca spóźniony
+  wynik. Zablokowane wywołanie może nadal trwać. MVP nie zapewnia
+  twardego anulowania.
+- Moduł nie odczytuje kluczy ani nie loguje treści. Kody błędów nie zawierają
+  szczegółów wyjątków. Poświadczenia przyszłych adapterów przechowuj poza
+  repozytorium i poza danymi przesyłanymi do modelu.
+- Wyniki to propozycje dla przyszłych klientów. Research Approval,
+  Script Approval i akceptacja właściciela pozostają decyzjami człowieka.
+  [Polityka i granice wykonania](LLM_PROVIDER_ABSTRACTION.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git

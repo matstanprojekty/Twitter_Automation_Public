@@ -8,7 +8,7 @@ Twitter Automation is building open infrastructure for turning a single idea int
 
 The MVP includes seven separately runnable engines for research, scripting, graphics, audio, subtitles, video assembly, and quality assurance. The local Production Pipeline runs them in sequence, records operator approvals for research claims and the script, and performs full technical QA before presenting the material for owner review. You can try the bilingual NAS vs. SAN demonstration with synthetic inputs.
 
-Recording the owner's final decision and handing approved material to later stages are planned. Integration with LLMs, OpenBot, and AI agents is future work. See [Implementation status](#implementation-status), [Run locally](#run-locally), and the [Production Pipeline guide](docs/PRODUCTION_PIPELINE.md).
+Recording the owner's final decision and handing approved material to later stages are planned. A standalone LLM provider abstraction runs synthetic demonstrations offline. Live inference, OpenBot, and AI agents are future work. See [Implementation status](#implementation-status), [Run locally](#run-locally), and the [Production Pipeline guide](docs/PRODUCTION_PIPELINE.md).
 
 ## Motivation
 
@@ -35,7 +35,7 @@ AI-generated explanations can include plausible errors. A reviewer needs to see 
 - **Educational accuracy.** The Research Engine ties supplied claims to source snapshots, exact quotes, and reviewer decisions. Integrity and quote checks confirm the recorded evidence matches the local material. A reviewer still judges source quality, interpretation, and whether the evidence supports the claim.
 - **Selective regeneration.** The pipeline tracks stage dependencies, reuses current results, and marks downstream results and review readiness stale when their inputs change. Scene-level rerun planning is future work.
 - **Local and hybrid AI.** Local processing already covers research on supplied text, graphics, Piper speech synthesis, and video assembly. The target design adds local language models through inference APIs and optional cloud models for explicitly approved uses.
-- **Provider independence.** Production stages exchange manifests and artifacts. Adapters keep provider-specific calls at the boundary, as the audio engine does for Piper and ElevenLabs. A replaceable language-model interface and hybrid model routing are planned.
+- **Provider independence.** Production stages exchange manifests and artifacts. Adapters keep provider-specific calls at the boundary, as the audio engine does for Piper and ElevenLabs. The language-model interface has a test adapter, and hybrid model routing is planned.
 - **Cost control.** Local runs can avoid per-request cloud charges. The ElevenLabs adapter can count planned requests and estimate credits offline. Live synthesis requires explicit authorization and a CLI opt-in. The estimate is a preflight check, and provider-side key limits remain important. The MVP has no platform-wide budget manager or guaranteed per-request spending cap.
 - **Human review.** Reviewers decide which research claims to approve, assess the finished material for accuracy and suitability, and authorize any publication. Technical checks give them evidence for those decisions.
 - **Open source.** Apache-2.0 project code can be inspected, audited, modified, and self-hosted under the license terms. Models, voices, fonts, and external services have their own terms.
@@ -104,6 +104,7 @@ The shared QA stage validates the production package before the pipeline present
 | Script Production Engine | Implemented MVP | Validate manually authored scenes against approved research and save an offline package pending review. [Script Engine](docs/SCRIPT_PRODUCTION_ENGINE.md) |
 | Subtitle Engine | Implemented MVP | Generate offline SRT and WebVTT from scene text and local WAV, using estimated or operator-provided timing. Each package waits for manual review. [Subtitle Engine](docs/SUBTITLE_ENGINE.md) |
 | OpenBot orchestration and model integration | Planned | Coordinate stages and approvals, connect local inference and cloud APIs, and add retrieval-augmented generation (RAG). |
+| LLM Provider Abstraction | Offline MVP | Validates versioned contracts and dispatches explicitly selected synthetic test requests. [Contracts and demo](docs/LLM_PROVIDER_ABSTRACTION.md) |
 | Quality Assurance Engine | Implemented MVP | Check local production packages and rendered media, track integrity and stale evidence, and save findings for manual review. [Quality Assurance Engine](docs/QUALITY_ASSURANCE_ENGINE.md) |
 | Production Pipeline | Implemented MVP | Run the seven local engines with operator gates, restartable state and full technical QA. [Production Pipeline](docs/PRODUCTION_PIPELINE.md) |
 | Archive and end-to-end validation | Planned | Archive approved packages in controlled local storage and verify the full bilingual workflow from a single idea. [Roadmap](docs/ROADMAP.md) |
@@ -258,6 +259,16 @@ completeness flags. When verification is unavailable, the report returns
 `qa: null` and the QA stage code explains the block.
 [Pipeline contracts and operator commands](docs/PRODUCTION_PIPELINE.md)
 
+### LLM provider demo
+
+```powershell
+python -B -m src.llm.demo
+```
+
+The standalone PL/EN NAS vs. SAN demo runs offline with the Python standard
+library and prints simulated research and script proposals.
+[Execution policy and scenarios](docs/LLM_PROVIDER_ABSTRACTION.md)
+
 ### Configuration
 
 The local demos run without `.env`. The [example configuration](.env.example) lists variable names with empty values. For approved ElevenLabs synthesis, pass `ELEVENLABS_API_KEY` in the process environment. Keep environment details and working assets in line with the [security policy](docs/SECURITY.md).
@@ -272,7 +283,7 @@ The suite uses local FFmpeg/FFprobe and mocked HTTP responses. The real symlink 
 
 ### Repository layout
 
-- `src/` contains the seven production engines and the local pipeline.
+- `src/` contains the seven production engines, the local pipeline, and the standalone LLM provider abstraction.
 - `agents/`, `config/`, `workflows/`, and `prompts/` reserve space for roles, configuration, future workflow definitions, and agent instructions.
 - `templates/` contains versioned example manifests and assets. `tests/` contains automated tests and the local fixture generator.
 - `docs/` contains architecture, engine contracts, the roadmap, and security guidance.
