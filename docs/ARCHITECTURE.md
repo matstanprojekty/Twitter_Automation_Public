@@ -48,6 +48,14 @@ moduł ponownie sprawdza pakiet Research i decyzje wykorzystane w żądaniu
 scenariusza. Szkic oczekuje na ręczny przegląd z
 `production_handoff_allowed: false`. [Przepływ i kontrakty v1](AI_PROPOSAL_INTEGRATION.md)
 
+AI Proposal Review & Import otwiera osobny przegląd oryginalnego szkicu.
+SQLite wiąże aktualną rewizję i jawną decyzję operatora z sumami treści
+i zależności. Bieżąca akceptacja pozwala przygotować odrębny demonstracyjny
+pakiet importu z pochodzeniem AI i treścią propozycji sprawdzaną wewnętrznie
+przez walidatory Research lub Script. Pakiet wymaga ponownego sprawdzenia
+aktualności i przyszłej integracji z silnikami.
+Proces działa poza grafem produkcyjnym. [Kontrakty i obsługa](AI_PROPOSAL_REVIEW_IMPORT.md)
+
 ## Komponenty i odpowiedzialności
 
 - **OpenBot** — docelowy koordynator wyspecjalizowanych agentów i przepływów.
