@@ -5,8 +5,8 @@ import re
 from hashlib import sha256
 
 from ..research.manifest import check_depth, no_duplicate_members, reject_non_integer
-from ..research.package import APPROVAL_VERSION, PACKAGE_VERSION, run_identity
-from ..research.validation import ResearchError, choice, identifier, iso_date, items, record, string, unique
+from ..research.package import AI_PACKAGE_VERSION, APPROVAL_VERSION, PACKAGE_VERSION, run_identity
+from ..research.validation import DependencyUnavailable, ResearchError, choice, identifier, iso_date, items, record, string, unique
 
 VERSION = 1
 MAX_BYTES = 1024 * 1024
@@ -20,6 +20,10 @@ STALE_REASONS = ("dependencies_changed", "original_unavailable", "revision_inval
 
 class ReviewError(ResearchError):
     """Controlled error at the manual review boundary."""
+
+
+class ReviewUnavailable(ReviewError, DependencyUnavailable):
+    """The review registry could not be inspected."""
 
 
 def json_bytes(value):
@@ -62,10 +66,13 @@ def operator_action(value):
         raise ReviewError("INVALID_CONTRACT: simulated must be boolean")
 
 
-def validate_dependencies(value):
+def validate_dependencies(value, *, allow_ai=True):
     dependencies = record(value, "dependencies", "research sources research_approvals")
     research = record(dependencies["research"], "research", "schema_version run_id bundle_sha256")
-    version(research["schema_version"], PACKAGE_VERSION)
+    if not allow_ai or research["schema_version"] != AI_PACKAGE_VERSION:
+        version(research["schema_version"], PACKAGE_VERSION)
+    else:
+        version(research["schema_version"], AI_PACKAGE_VERSION)
     run_identity(research["run_id"])
     checksum(research["bundle_sha256"])
     sources = items(dependencies["sources"], "sources", 1, 32)
@@ -119,7 +126,7 @@ def validate_revision(revision, previous):
     content = revision["content"]
     if not isinstance(content, dict) or checksum(revision["content_sha256"]) != digest(content):
         raise ReviewError("INVALID_CONTRACT: revision content digest mismatch")
-    validate_dependencies(revision["dependencies"])
+    validate_dependencies(revision["dependencies"], allow_ai=proposal["kind"] == "script_proposal")
     number = revision["revision_number"]
     if type(number) is not int:
         raise ReviewError("INVALID_CONTRACT: invalid revision number")

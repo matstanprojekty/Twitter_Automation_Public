@@ -173,7 +173,7 @@ może ją przywrócić. Dotyczy to również podmiany samego rejestru, jeśli
 oryginał i zależności wciąż pasują. MVP nie ma zewnętrznego licznika
 ani niezależnego punktu odniesienia do wykrycia takiego rollbacku.
 
-## Zakres importu i dalsza integracja
+## Zakres importu i integracja z silnikami
 
 Rozpocznij każde użycie od `validate-import` albo `validate_import`.
 Kontrola wymaga bieżącej decyzji `approved`, ponownie sprawdza oryginał,
@@ -192,23 +192,18 @@ format rozpoznawany przez silnik. Zaufany użytkownik z dostępem do
 treści nadal może celowo skonstruować osobny natywny manifest.
 
 - **Research**. Walidacja weryfikuje zredagowane twierdzenia, dowody
-  i przypięte kopie demonstracyjnych źródeł. Przyszła integracja
-  utworzy odrębne wejście ze zweryfikowanymi kopiami i zachowa
-  referencję do pakietu importu. Nowy przebieg wymaga świeżych decyzji
-  Research Approval.
+  i przypięte kopie demonstracyjnych źródeł. Jawny import tworzy odrębny
+  Research Package v3 z zachowanym pochodzeniem i twierdzeniami
+  `unverified`. Nowy przebieg wymaga świeżych decyzji Research Approval.
 - **Script**. Weryfikowane są sceny i powiązania z aktualnie
   zatwierdzonymi twierdzeniami Research. Pakiet zachowuje
   `authorship: simulated_ai` i ślad edycji. Script Approval oraz
   bramki pipeline’u pozostają osobnymi krokami.
 
-Pełny import do silników wymaga zgody właściciela na wersjonowane
-rozszerzenia kontraktów pochodzenia i autorstwa oraz walidatorów
-odpowiednich odbiorców. Research Package potrzebuje miejsca na
-pochodzenie zaimportowanych twierdzeń, a Script Package jawnego
-wariantu autorstwa AI. Odbiorcy obu pakietów muszą rozpoznawać te
-wersje i weryfikować ich pochodzenie. Integracja zachowa referencję
-do propozycji, rewizji, decyzji i zależności oraz ponownie sprawdzi
-ich aktualność na oficjalnej ścieżce importu.
+Etap 030A.3 dodaje jawne komendy importu, Script Package v2 oraz obsługę
+pochodzenia w walidatorach. Oficjalna ścieżka przyjmuje Reviewed Import
+Package v1 i sprawdza aktualny stan także po imporcie.
+[Kontrakty silników oraz demonstracja PL/EN](AI_PROVENANCE_ENGINE_HANDOFF.md)
 
 ## Demonstracja i weryfikacja
 

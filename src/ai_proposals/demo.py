@@ -10,6 +10,7 @@ from ..llm.contracts import (
 )
 from ..llm.provider import ProviderRegistry
 from ..research.demo import TEMPLATE
+from ..research.validation import DependencyUnavailable
 from ..script.demo import DEMO_VARIANTS, TEMPLATES
 from .engine import CLAIM_FIELDS, SCRIPT_FIELDS, generate, load
 from .structured import Code, ProposalError
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             proposal = load(args.workspace, args.proposal_id)["proposal"]
             print(f"simulated {proposal['proposal_id']}: {proposal['review_status']}")
-    except ProposalError as exc:
+    except (DependencyUnavailable, ProposalError) as exc:
         print(f"simulated: {exc}", file=sys.stderr)
         return 1
     return 0

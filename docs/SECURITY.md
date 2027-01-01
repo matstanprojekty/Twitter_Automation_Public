@@ -195,6 +195,24 @@ Wyniki są przeznaczone do ręcznego przeglądu.
   nadal może ręcznie skonstruować odrębny manifest.
   [Stany, import i granice ochrony](AI_PROPOSAL_REVIEW_IMPORT.md)
 
+### AI Provenance & Engine Handoff
+
+- Silniki sprawdzają bieżącą decyzję i dokładną rewizję przed przekazaniem,
+  po udostępnieniu i przy odczycie. Research źródła i metadane pobiera
+  z przypiętego pakietu, a decyzje zapisuje osobną ścieżką. Script sprawdza
+  bieżące decyzje dla wszystkich użytych twierdzeń. Autorstwo pozostaje
+  `simulated_ai` po edycji.
+- Używaj zaufanego lokalnego workspace i koordynuj zapisy podczas
+  walidacji. SQLite blokuje zmianę przeglądu konkretnej propozycji.
+  Atomowe zmiany nazw katalogów nie tworzą transakcji z niezależnymi
+  plikami zależności. Przy przerwanym zapisie Research indeks pojawia
+  się na końcu. Jeżeli istnieje, ponów jego walidację przed użyciem.
+  Zachowaj istniejące katalogi do diagnozy i ponów import z nowym ID przebiegu.
+- Kontrole spójności mają granicę zaufanego workspace. Odtworzenie całego
+  spójnego starszego stanu może przywrócić skuteczność starszej decyzji.
+  Produkcyjne przekazanie pozostaje zablokowane.
+  [Kontrakt, odzyskiwanie i granice ochrony](AI_PROVENANCE_ENGINE_HANDOFF.md)
+
 ### Uprawnienia i zatwierdzenia
 
 - Ograniczaj uprawnienia agentów i rozdzielaj zadania na osobne gałęzie i Git

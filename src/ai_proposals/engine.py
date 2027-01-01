@@ -18,7 +18,7 @@ from ..research.engine import publish_directory
 from ..research.package import PACKAGE_VERSION, read_object, require_match, run_identity, validate_package
 from ..research.providers import ensure_directory, local_workspace, read_local
 from ..research.report import review_issues, write_json
-from ..research.validation import ResearchError, items, record, unique
+from ..research.validation import DependencyUnavailable, ResearchError, items, record, unique
 from ..script.manifest import validate_manifest
 from ..script.package import approval_digest, research_references
 from .structured import VERSION, Code, ProposalError, parse_response
@@ -41,17 +41,22 @@ def _digest(value: object) -> str:
 
 def _context(workspace, run_id, purpose, language, *, reloading=False):
     try:
-        research = validate_package(workspace, run_id)
+        if purpose is Purpose.RESEARCH_PROPOSAL:
+            research = validate_package(workspace, run_id, required_version=PACKAGE_VERSION)
+        else:
+            research = validate_package(workspace, run_id)
         if (research.brief["purpose"] != "demonstration"
                 or not research.sources
                 or any(source["provenance"]["kind"] != "demonstration" for source in research.sources)
                 or language not in research.brief["target_languages"]):
             raise ResearchError("unsuitable research package")
+    except DependencyUnavailable:
+        raise
     except ResearchError:
         raise ProposalError(Code.STALE if reloading else Code.REFERENCE) from None
 
     reference = {
-        "schema_version": PACKAGE_VERSION, "run_id": run_id, "bundle_sha256": research.bundle_sha256,
+        "schema_version": research.brief["schema_version"], "run_id": run_id, "bundle_sha256": research.bundle_sha256,
     }
     project = research.brief["project_id"]
     context = {"project_id": project, "language": language, "purpose": "demonstration", "research": reference}
@@ -152,6 +157,8 @@ def _script_draft(workspace, content, context, decisions, *, reloading):
             raise ProposalError(Code.REFERENCE)
     try:
         _, claims, sources = research_references(workspace, manifest)
+    except DependencyUnavailable:
+        raise
     except ResearchError:
         raise ProposalError(Code.STALE if reloading else Code.REFERENCE) from None
     if any(claim["approval_sha256"] != decisions[claim["claim_id"]] for claim in claims):
@@ -230,6 +237,8 @@ def _read(workspace, directory, proposal_id, *, snapshot=False):
         run_identity(reference["run_id"])
         hashes = record(package["sha256"], "sha256", "inputs llm_request llm_response content")
         response = _read_response(package["llm_response"])
+    except DependencyUnavailable:
+        raise
     except (ValueError, ResearchError):
         raise ProposalError(Code.INTEGRITY) from None
 
@@ -260,6 +269,8 @@ def _load(workspace, proposal_id, *, snapshot):
         run_identity(proposal_id)
         workspace = local_workspace(workspace)
         directory = local_workspace(workspace / "output" / NAMESPACE / proposal_id)
+    except PermissionError:
+        raise DependencyUnavailable("Original proposal is unavailable") from None
     except (ResearchError, OSError):
         raise ProposalError(Code.STORAGE) from None
     return _read(workspace, directory, proposal_id, snapshot=snapshot)

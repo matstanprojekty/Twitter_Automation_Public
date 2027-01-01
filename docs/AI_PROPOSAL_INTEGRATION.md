@@ -1,7 +1,7 @@
 # AI Proposal Integration MVP (030A)
 
 `src.ai_proposals.engine.generate` przyjmuje identyfikator lokalnego
-Research Package v2, rodzaj propozycji, język i jawnie wybrany model
+Research Package v2 (a dla propozycji Script również v3), rodzaj propozycji, język i jawnie wybrany model
 z rejestru zaufanych adapterów testowych. Obsługiwane języki to
 `pl-PL` i `en-US`. Oba rodzaje szkicu wymagają pakietu demonstracyjnego
 z co najmniej jednym źródłem. Każde źródło musi mieć

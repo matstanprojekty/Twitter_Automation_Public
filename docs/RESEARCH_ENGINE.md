@@ -82,6 +82,12 @@ autentyczność dostarczonej oceny. Cytat potwierdza zgodność z lokalną kopi�
 
 ## Research Package v2 i przekazanie
 
+Research Package v2 pozostaje formatem przebiegów z natywnego manifestu.
+Jawny import Reviewed Import Package tworzy Research Package v3, zachowuje
+pochodzenie AI i rozpoczyna z twierdzeniami `unverified` oraz bez decyzji
+Research Approval. Metadane i bajty źródeł są przypięte do zwalidowanego
+pakietu wejściowego. [Research Package v3 i komenda importu](AI_PROVENANCE_ENGINE_HANDOFF.md)
+
 1. Silnik rezerwuje katalog UUID4 w `processing/` i waliduje manifest.
 2. Dostawca lokalny odczytuje ograniczone rozmiarem źródła. Rejestr sprawdza
    SHA-256, kodowanie i zapisuje kopie źródeł. Rejestr twierdzeń sprawdza

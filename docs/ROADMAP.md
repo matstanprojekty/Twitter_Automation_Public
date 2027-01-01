@@ -82,9 +82,9 @@ uruchomienie usług, ponoszenie kosztów ani publikację materiałów.
 - Etap 030A.2 dodaje ręczny przegląd, rewizje, decyzje operatora i
   demonstracyjne pakiety importu z zachowaniem pochodzenia AI.
   [AI Proposal Review & Import MVP](AI_PROPOSAL_REVIEW_IMPORT.md)
-- W etapie 030B zaprojektować jawne przekazanie aktualnego pakietu importu
-  do odpowiedniego silnika. Uzgodnić wersjonowane rozszerzenie autorstwa
-  Script Package oraz obsługę pochodzenia w jego odbiorcach.
+- Etap 030A.3 dodaje jawny import do Research i Script z pochodzeniem AI,
+  świeżymi bramkami domenowymi i ponowną walidacją przez odbiorców.
+  [AI Provenance & Engine Handoff MVP](AI_PROVENANCE_ENGINE_HANDOFF.md)
 
 - Ocenić lokalnego dostawcę inferencji przez udokumentowany interfejs API.
   Przed integracją określić uwierzytelnianie, izolację i limity zasobów.

@@ -28,7 +28,7 @@ z obydwoma trybami są w [templates/subtitles](../templates/subtitles).
 | --- | --- |
 | `schema_version` | Liczba całkowita `1`. |
 | `project_id`, `title`, `language` | Identyfikator zgodny z regułą `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, tytuł do 200 znaków oraz `pl-PL`, `en-US` lub `en-GB`. |
-| `purpose` | `demonstration`, `draft` lub `production`. Ostatnia wartość opisuje przeznaczenie źródła i wymaga Script Package v1. |
+| `purpose` | `demonstration`, `draft` lub `production`. Ostatnia wartość opisuje przeznaczenie źródła i wymaga produkcyjnego Script Package v1. |
 | `provenance` | `kind` to `operator`, `test_fixture` lub `script_package`. `script_run_id` wskazuje przebieg Script tylko dla `script_package`. W pozostałych przypadkach ma wartość `null`. `test_fixture` wymaga `purpose: demonstration`. |
 | `timing_mode` | `estimated` lub `manual`. |
 | `readability` | Pięć całkowitych parametrów czytelności opisanych poniżej. |
@@ -45,7 +45,7 @@ i sumy ścieżek, jeśli indeks je zawiera, oraz ID projektu i język z sekcji
 `project`, jeśli występuje. Historyczny tag `pl` oznacza tu `pl-PL`.
 Same WAV są zawsze przypięte sumą z manifestu napisów i sprawdzane technicznie.
 
-Odwołanie do Script Package v1 korzysta z istniejącego walidatora scenariusza
+Odwołanie do Script Package v1 lub demonstracyjnego v2 korzysta z walidatora scenariusza
 i Research Package. Sprawdza ID projektu z pochodzenia researchu, tytuł, język,
 przeznaczenie i uporządkowane teksty scen. `draft` może odwołać się do
 produkcyjnego scenariusza. Pakiet demonstracyjny wymaga przeznaczenia
@@ -142,7 +142,8 @@ Silnik ponownie odczytuje źródła i porównuje zapisane bajty wszystkich
 plików z odtworzonym pakietem i planem sprzed zapisu. Czasy są obliczane
 z tych samych bajtów WAV, z których powstał wynik kontroli SHA-256.
 Po walidacji Media oraz bezpośrednio przed atomową zmianą nazwy katalogu
-silnik powtarza kontrolę sum plików wskazanych w indeksie. Wykryta zmiana
+silnik powtarza kontrolę sum wejść i walidację zależności Script, w tym
+aktualnej akceptacji propozycji oraz decyzji Research. Wykryta zmiana
 przerywa przebieg bez automatycznego ponowienia. Późniejsze `validate`
 również sprawdza aktualność źródeł. Błąd pozostawia wcześniejsze przebiegi
 dostępne. Pakiet zakłada zaufany lokalny workspace. Między końcowym

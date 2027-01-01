@@ -46,6 +46,14 @@ def qa_validation(index):
 class Observation(Evidence):
     """Track engine input and output bytes, including locally installed Piper models."""
 
+    def __init__(self, workspace: Path):
+        super().__init__(workspace)
+        self.upstream_checks = []
+
+    def verify_upstream(self) -> None:
+        for check in self.upstream_checks:
+            check()
+
     def capture(self, name: str) -> None:
         suffix = Path(name).suffix.lower()
         if suffix == ".onnx":
@@ -62,6 +70,7 @@ class Observation(Evidence):
             self.capture(name)
         for run_id in self.approvals:
             self.research_approvals(run_id)
+        self.verify_upstream()
 
 
 class Adapter:
@@ -105,7 +114,16 @@ class Adapter:
         return validate_script(draft)
 
     def script_manifest(self):
-        return script_package.validate_package(self.workspace, self.engine_id("script"))["manifest"]
+        package = script_package.validate_package(self.workspace, self.engine_id("script"))
+        if package.get("production_handoff_allowed") is False:
+            raise ResearchError("Script package blocks production handoff")
+        return package["manifest"]
+
+    def revalidate_handoff(self, stage, result):
+        if stage == "research" and result["schema_version"] == research_package.AI_PACKAGE_VERSION:
+            self.verified_research(result["engine_run_id"])
+        elif stage == "script" and result["schema_version"] == script_package.AI_PACKAGE_VERSION:
+            self.script_manifest()
 
     def write_input(self, attempt, stage, document):
         parent = ensure_directory(self.root / "pipeline", "pipeline inputs")
@@ -289,6 +307,7 @@ class Adapter:
         validation = {"technical_status": "passed"}
         origin = "produced"
         binding = None
+        version = VERSIONS[stage]
         if stage == "research":
             for name in research_package.OUTPUT_FILES:
                 evidence.capture(f"output/{run_id}/{name}")
@@ -297,13 +316,17 @@ class Adapter:
             for source in items(metadata.get("sources"), "sources", 0, 32):
                 source_id = identifier(source["source_id"], "source_id")
                 evidence.capture(f"output/{run_id}/snapshots/source-{source_id}.txt")
-            self.verified_research(run_id)
+            bundle = self.verified_research(run_id)
+            version = bundle.brief["schema_version"]
             if isinstance(self.manifest["inputs"]["research"], dict):
                 origin = "imported_observed"
         elif stage == "script":
             for name in script_package.FILES:
                 evidence.capture(f"output/script/{run_id}/{name}")
             package = script_package.validate_package(self.workspace, run_id)
+            if package.get("production_handoff_allowed") is False:
+                raise ResearchError("Script package blocks production handoff")
+            version = package["schema_version"]
             validation["handoff_status"] = package["handoff_status"]
         elif stage in ("graphics", "audio"):
             collection, key = ("images", "image") if stage == "graphics" else ("scenes", "audio")
@@ -334,7 +357,7 @@ class Adapter:
         evidence.verify()
         result = {
             "entrypoint": entrypoint, "engine_run_id": run_id, "origin": origin,
-            "schema_version": VERSIONS[stage], "sha256": evidence.files, "validation": validation,
+            "schema_version": version, "sha256": evidence.files, "validation": validation,
         }
         if stage == "qa":
             result["binding"] = binding

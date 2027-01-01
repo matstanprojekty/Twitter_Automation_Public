@@ -19,7 +19,8 @@ z pytaniami badawczymi. Obsługuje przebieg offline i przygotowuje
 wersjonowany pakiet dla Script Production Engine.
 [Kontrakt manifestu i pakietu](RESEARCH_ENGINE.md)
 
-Script Production Engine przyjmuje ręcznie opracowane sceny i wiąże je
+Script Production Engine przyjmuje ręcznie opracowane sceny lub jawnie
+importowaną propozycję i wiąże sceny
 z aktualnie zatwierdzonymi twierdzeniami. Zapisuje wersjonowany pakiet
 oczekujący na ręczny przegląd. [Kontrakt scenariusza](SCRIPT_PRODUCTION_ENGINE.md)
 
@@ -41,7 +42,8 @@ oraz rejestr dostawców. Obecny adapter obsługuje syntetyczne scenariusze
 testowe offline poza grafem produkcyjnym. [Kontrakty i demonstracja](LLM_PROVIDER_ABSTRACTION.md)
 
 AI Proposal Integration buduje syntetyczne żądania na podstawie zwalidowanego
-Research Package v2. Interpretuje symulowane odpowiedzi JSON, używa walidatorów
+Research Package v2 lub, dla scenariusza, Research Package v3.
+Interpretuje symulowane odpowiedzi JSON, używa walidatorów
 dowodów Research oraz scen i decyzji Script. Gotowy szkic z pochodzeniem
 trafia do osobnego katalogu `workspace/output/ai-proposals/`. Przy odczycie
 moduł ponownie sprawdza pakiet Research i decyzje wykorzystane w żądaniu
@@ -52,9 +54,16 @@ AI Proposal Review & Import otwiera osobny przegląd oryginalnego szkicu.
 SQLite wiąże aktualną rewizję i jawną decyzję operatora z sumami treści
 i zależności. Bieżąca akceptacja pozwala przygotować odrębny demonstracyjny
 pakiet importu z pochodzeniem AI i treścią propozycji sprawdzaną wewnętrznie
-przez walidatory Research lub Script. Pakiet wymaga ponownego sprawdzenia
-aktualności i przyszłej integracji z silnikami.
+przez walidatory Research lub Script.
 Proces działa poza grafem produkcyjnym. [Kontrakty i obsługa](AI_PROPOSAL_REVIEW_IMPORT.md)
+
+AI Provenance & Engine Handoff przyjmuje jawnie wskazany eksport i
+ponawia walidację przed zapisem. Research Package v3 i Script Package v2
+wiążą treść silnika z konkretną rewizją, decyzją i zależnościami. Wspólne
+walidatory ponownie przechodzą ten łańcuch przy odczycie, także w QA,
+Subtitle Engine i Production Pipeline. Import pozostawia osobne bramki
+Research Approval, Script Approval i decyzji właściciela.
+[Kontrakty, odbiorcy i granice zaufania](AI_PROVENANCE_ENGINE_HANDOFF.md)
 
 ## Komponenty i odpowiedzialności
 
@@ -172,7 +181,7 @@ z indeksem grafiki. Ręczna ocena obejmuje wymowę, treść i prawa do materiał
 ### Przygotowanie napisów do przeglądu
 
 `src.subtitles` sprawdza Subtitle Manifest v1, sumy WAV i dostępne
-referencje do `video-audio.json`, Script Package v1 oraz manifestu montażu.
+referencje do `video-audio.json`, Script Package v1 lub v2 oraz manifestu montażu.
 Używa dokładnych czasów próbek i dopełnienia do klatek zgodnego z Media
 Production Engine. Tekst i znaczniki z trybu ręcznego przechodzą walidację
 struktury. Tryb szacowany wylicza czasy bloków proporcjonalnie do tekstu.

@@ -10,6 +10,10 @@ class ResearchError(ProductionError):
     """A safe diagnostic. Messages contain schema locations and fixed descriptions."""
 
 
+class DependencyUnavailable(ResearchError):
+    """Live evidence could not be inspected due to a local access or availability error."""
+
+
 LOCALES = ("pl-PL", "en-US", "en-GB")
 NON_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
 
