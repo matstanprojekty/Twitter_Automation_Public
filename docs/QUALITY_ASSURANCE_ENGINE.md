@@ -58,8 +58,8 @@ covers full scope.
 
 | Komponent / Component | Referencja / Reference | QA |
 | --- | --- | --- |
-| `research` | Research Run ID | Research Package v2, indeks, raport, pakiet, migawki źródeł i bieżące decyzje / index, technical report, package, source snapshots and current decisions |
-| `script` | Script Run ID | Script Package v1 oraz twierdzenia, źródła i decyzje bieżącego Research / Script Package v1 with current Research claims, sources and decisions |
+| `research` | Research Run ID | Research Package v2 lub v3, indeks, raport, migawki źródeł i bieżące decyzje / index, technical report, source snapshots and current decisions |
+| `script` | Script Run ID | Script Package v1 lub v2 z bieżącym Research / with current Research claims, sources and decisions |
 | `graphics` | Graphic Run ID | `video-images.json`, identyfikatory i kolejność, dekodowanie i wymiary PNG, sumy porównawcze / IDs, order, PNG decode and dimensions, reference hashes |
 | `audio` | Audio Run ID | `video-audio.json`, raport, przegląd, zgodność kopii WAV, rzeczywiste parametry, głośność i czas / report, review, WAV copy comparison, current format, loudness and duration |
 | `video_manifest` | JSON względem `input/` / JSON relative to `input/` | Manifest Media v1, ścieżki PNG i WAV, liczba klatek scen / Media v1 manifest, PNG and WAV paths, scene frame counts |
@@ -148,6 +148,14 @@ Pakiet pojawia się atomowo w `output/qa/<run-id>/` po sprawdzeniu zapisu
 i ponownym pomiarze zależności. `--validate` ponawia obliczenia oraz
 walidatory na aktualnych danych i porównuje dokumenty bajtowo. Nieaktualny
 pakiet pozostaje dostępny do diagnostyki.
+
+QA śledzi pochodzenie AI także wtedy, gdy Script jest wyłącznie
+pośrednią zależnością komponentu Subtitle. Obejmuje to Script v2 oraz
+Script v1 powiązany z Research v3. Podczas inspekcji przejściowa
+niedostępność rejestru daje `NOT_CHECKED`, a wykryta utrata aktualności
+daje `FAIL`. Jeżeli wcześniejsza inspekcja się powiodła, końcowa
+rewalidacja przed udostępnieniem zatrzymuje zapis po wykryciu obu sytuacji
+i zwraca odrębne komunikaty.
 
 **EN.** A negative QA result still produces a package. CLI exits are `0` for
 `PASS` or `WARNING`, `2` for `FAIL`, `3` for `NOT_CHECKED`, and `1`

@@ -11,7 +11,7 @@ from ..research.engine import publish_directory
 from ..research.manifest import MAX_MANIFEST_BYTES, validate_manifest as validate_research_manifest
 from ..research.package import _copy_json
 from ..research.providers import ensure_directory, local_workspace, read_local
-from ..research.validation import ResearchError
+from ..research.validation import DependencyUnavailable, ResearchError
 from ..script.manifest import validate_manifest as validate_script_manifest
 from ..script.package import approval_digest
 from . import engine, review_storage as storage
@@ -69,7 +69,7 @@ def _validate_content(workspace, binding, context, content):
             {key: claim[key] for key in engine.CLAIM_FIELDS.split()} | {"assessment": None}
             for claim in draft["claims"]
         ]
-        validate_research_manifest(manifest)
+        manifest = validate_research_manifest(manifest)
     else:
         engine._script_draft(workspace, content, inputs, decisions, reloading=True)
         manifest = validate_script_manifest({
@@ -80,6 +80,7 @@ def _validate_content(workspace, binding, context, content):
     if len(raw) > MAX_MANIFEST_BYTES:
         raise ReviewError("INVALID_CONTRACT: manifest exceeds the engine size limit")
     parse_document(raw)
+    return manifest
 
 
 def _original_content(package):
@@ -131,24 +132,28 @@ def _live(workspace, proposal_id, history):
         if exc.code is Code.STALE:
             return "dependencies_changed", None
         raise ReviewError("INVALID_STATE: invalid content in revision history") from None
+    except DependencyUnavailable:
+        raise
     except ResearchError:
         raise ReviewError("INVALID_STATE: invalid content in revision history") from None
-    return None, context
+    return None, (context, package)
 
 
 @contextmanager
-def _current(workspace, proposal_id):
+def _current(workspace, proposal_id, *, kind=None):
     with storage.transaction(storage.directory(workspace, proposal_id)) as db:
         history = storage.read_history(db, proposal_id)
+        if kind is not None and history[0]["review"]["revision"]["proposal"]["kind"] != kind:
+            raise ReviewError("INVALID_IMPORT: proposal does not target this engine")
         review = history[-1]["review"]
-        reason, context = _live(workspace, proposal_id, history)
+        reason, inputs = _live(workspace, proposal_id, history)
         if reason and review["status"] != STALE:
             history.append(storage.append(db, proposal_id, history, {
                 **review, "status": STALE, "stale_reason": reason,
             }))
             # Persist the invalidation even if the requested operation reports a failure.
             db.execute("COMMIT")
-        yield db, history, context
+        yield db, history, inputs
 
 
 def _require_current(current, expected_state_sha256):
@@ -173,18 +178,18 @@ def history(workspace: Path, proposal_id: str) -> list[dict]:
 
 def validate_revision(workspace: Path, proposal_id: str, content: dict, *, expected_state_sha256: str) -> dict:
     """Validate proposed content and return its digest and top-level changes."""
-    with _current(workspace, proposal_id) as (_, events, context):
+    with _current(workspace, proposal_id) as (_, events, inputs):
         previous = _require_current(events[-1], expected_state_sha256)["revision"]
-        _validate_content(workspace, previous["proposal"], context, content)
+        _validate_content(workspace, previous["proposal"], inputs[0], content)
         return {"content_sha256": digest(content), "changed_fields": changed_fields(previous["content"], content)}
 
 
 def revise(workspace: Path, proposal_id: str, content: dict, *, expected_state_sha256: str, operator: dict) -> dict:
     """Save a fresh pending revision, with an explicit human edit record."""
     operator_action(operator)
-    with _current(workspace, proposal_id) as (db, events, context):
+    with _current(workspace, proposal_id) as (db, events, inputs):
         previous = _require_current(events[-1], expected_state_sha256)["revision"]
-        _validate_content(workspace, previous["proposal"], context, content)
+        _validate_content(workspace, previous["proposal"], inputs[0], content)
         revision = _revision(previous["proposal"], previous["dependencies"], content, previous=previous, edit=operator)
         return storage.append(db, proposal_id, events, _pending(revision))
 
@@ -274,13 +279,23 @@ def prepare_import(workspace: Path, proposal_id: str, *, expected_state_sha256: 
     return path / IMPORT_FILE
 
 
+@contextmanager
+def current_import(workspace: Path, proposal_id: str, *, path: Path | None = None, kind: str | None = None):
+    """Reconstruct the live import under the review lock and optionally check the export."""
+    with _current(workspace, proposal_id, kind=kind) as (_, events, inputs):
+        expected = _import_document(events[-1])
+        if path is not None:
+            directory = local_workspace(path.parent)
+            raw = read_local(directory, path.name, ".json", MAX_BYTES, IMPORT_FILE)
+            parse_document(raw)
+            if raw != json_bytes(expected):
+                raise ReviewError("INVALID_IMPORT: package differs from the current approved revision and decision")
+        yield expected, *inputs
+
+
 def validate_import(workspace: Path, proposal_id: str, path: Path) -> dict:
     """Return the current reviewed package after checking all bytes and live dependencies."""
-    directory = local_workspace(path.parent)
-    raw = read_local(directory, path.name, ".json", MAX_BYTES, IMPORT_FILE)
-    parse_document(raw)
-    with _current(workspace, proposal_id) as (_, events, _):
-        expected = _import_document(events[-1])
-        if raw != json_bytes(expected):
-            raise ReviewError("INVALID_IMPORT: package differs from the current approved revision and decision")
+    if path is None:
+        raise ReviewError("INVALID_IMPORT: required Reviewed Import Package path")
+    with current_import(workspace, proposal_id, path=path) as (expected, _, _):
         return expected

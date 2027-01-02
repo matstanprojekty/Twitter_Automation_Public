@@ -3,13 +3,14 @@
 import json
 import os
 import stat
+from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 
 from ..audio.manifest import finite_number
 from ..research.manifest import check_depth, no_duplicate_members, reject_non_integer
 from ..research.providers import decode_text, local_directory, local_parts, plain_stat, read_local
-from ..research.validation import ResearchError
+from ..research.validation import DependencyUnavailable, ResearchError
 from ..subtitles.sources import MAX_WAV_BYTES
 
 MIB = 1024 * 1024
@@ -83,6 +84,7 @@ class Evidence:
         self.files: dict[str, str | None] = {}
         self.access_denied: set[str] = set()
         self.approvals: dict[str, list[str] | None] = {}
+        self.provenance_checks: set[tuple[Callable[[Path, str], object], str]] = set()
         self.total_bytes = 0
 
     def _measure(self, name: str, suffix: str, limit: int) -> tuple[bytes | Path, str, int]:
@@ -113,7 +115,7 @@ class Evidence:
             raise
         except (ResearchError, OSError) as exc:
             # read_local suppresses OS exception details in its public diagnostic.
-            denied = isinstance(exc, PermissionError) or (
+            denied = isinstance(exc, (DependencyUnavailable, PermissionError)) or (
                 isinstance(exc, ResearchError) and exc.__suppress_context__
                 and isinstance(exc.__context__, PermissionError)
             )
@@ -175,3 +177,10 @@ class Evidence:
                 raise UnstableInputs("research approval directory became unreadable") from None
             if current != names:
                 raise UnstableInputs("research approval records changed")
+        for validate, run_id in self.provenance_checks:
+            try:
+                validate(self.workspace, run_id)
+            except (DependencyUnavailable, OSError):
+                raise DependencyUnavailable("AI provenance could not be checked during QA") from None
+            except ResearchError:
+                raise UnstableInputs("AI provenance changed during QA") from None

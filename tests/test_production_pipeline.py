@@ -172,6 +172,32 @@ class ProductionPipelineTests(unittest.TestCase):
         persisted = self.run_pipeline("status")
         self.stage(persisted, "research", engine.PENDING)
 
+    def test_running_research_rechecks_pinned_input_before_adapter_execution(self):
+        manifest_name = self.create()
+        research_file = self.workspace / "input" / read(self.workspace / "input" / manifest_name)["inputs"]["research"]
+        source = self.workspace / "input" / read(research_file)["sources"][0]["local_path"]
+        original = source.read_bytes()
+        save = storage.save
+
+        def mutate_after_running(path, state):
+            save(path, state)
+            if state["stages"]["research"]["status"] == engine.RUNNING:
+                self.stage(storage.load(path), "research", engine.RUNNING)
+                source.write_bytes(original + b"\n")
+
+        with (
+            patch.object(storage, "save", mutate_after_running),
+            patch.object(Adapter, "execute", autospec=True) as execute,
+        ):
+            blocked = self.run_pipeline("run")
+            execute.assert_not_called()
+        self.stage(blocked, "research", engine.FAILED)
+        self.stage(storage.load(self.run_directory()), "research", engine.FAILED)
+        self.assertEqual(list(self.workspace.glob("input/research/*/research-index.json")), [])
+        source.write_bytes(original)
+        self.assertEqual(self.run_pipeline(), blocked)
+        self.stage(self.run_pipeline(retry=True), "research", engine.COMPLETED)
+
     def test_commit_failure_after_execution_requires_explicit_retry(self):
         self.create()
         write = storage.save

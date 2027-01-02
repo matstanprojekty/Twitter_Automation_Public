@@ -11,7 +11,9 @@ from ..research.engine import publish_directory
 from ..research.package import run_identity
 from ..research.providers import ensure_directory, local_workspace, plain_stat
 from ..research.validation import ResearchError
-from .review_contracts import MAX_BYTES, PENDING, STALE, ReviewError, json_bytes, parse_document, validate_review
+from .review_contracts import (
+    MAX_BYTES, PENDING, STALE, ReviewError, ReviewUnavailable, json_bytes, parse_document, validate_review,
+)
 
 NAMESPACE = "ai-proposal-reviews"
 REGISTRY = "review-state.sqlite3"
@@ -49,6 +51,14 @@ def transaction(run, *, initialize=False):
             except FileNotFoundError:
                 continue
             raise ReviewError("INVALID_STATE: unexpected registry sidecar")
+    except PermissionError:
+        raise ReviewUnavailable("INVALID_STATE: review registry is unavailable") from None
+    except OSError:
+        raise ReviewError("INVALID_STATE: review registry is unavailable or could not commit") from None
+
+    # Closing rolls back an uncommitted transaction. Filesystem failures in
+    # the caller's locked work must reach that caller's own error handler.
+    try:
         with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, autocommit=True)) as db:
             db.execute("PRAGMA trusted_schema = OFF")
             db.execute("PRAGMA synchronous = FULL")
@@ -61,7 +71,13 @@ def transaction(run, *, initialize=False):
             yield db
             if db.in_transaction:
                 db.execute("COMMIT")
-    except (OSError, sqlite3.Error):
+    except sqlite3.Error as exc:
+        code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+        if code in (
+            sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY,
+            sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR,
+        ):
+            raise ReviewUnavailable("INVALID_STATE: review registry is unavailable") from None
         raise ReviewError("INVALID_STATE: review registry is unavailable or could not commit") from None
 
 

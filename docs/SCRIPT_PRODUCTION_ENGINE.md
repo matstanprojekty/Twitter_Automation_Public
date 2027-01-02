@@ -87,6 +87,12 @@ użyciem.
 
 ## Script Package v1
 
+Script Package v1 zachowuje autorstwo `manual` dla ręcznych manifestów.
+Jawny import zaakceptowanej rewizji tworzy Script Package v2 z autorstwem
+`simulated_ai`, pochodzeniem i śladem ludzkiej edycji. Obie wersje wymagają
+bieżących decyzji Research i oczekują na osobny przegląd scenariusza.
+[Script Package v2 i komenda importu](AI_PROVENANCE_ENGINE_HANDOFF.md)
+
 Pliki są zapisywane pod `workspace/output/script/<run_id>/`. Każdy zawiera
 `schema_version: 1` i identyfikator przebiegu scenariusza.
 

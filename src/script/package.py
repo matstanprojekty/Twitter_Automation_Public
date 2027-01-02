@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..research.package import read_object, require_match, run_identity, validate_package as validate_research
 from ..research.providers import local_workspace
-from ..research.validation import ResearchError
+from ..research.validation import DependencyUnavailable, ResearchError
 from .manifest import VERSION, estimated_narration_total, validate_manifest
 
 INDEX = "script-index.json"
@@ -15,13 +15,14 @@ REPORT = "technical-report.json"
 REVIEW = "review.json"
 FILES = (PACKAGE, REPORT, REVIEW)
 MAX_ARTIFACT_BYTES = 2 * 1024 * 1024
+AI_PACKAGE_VERSION = 2
 REVIEW_STATUS = "pending_manual_review"
 HANDOFF_STATUS = "blocked_pending_script_review"
 
 
-def script_identity(run_id: str) -> dict:
+def script_identity(run_id: str, *, version: int = VERSION) -> dict:
     run_identity(run_id)
-    return {"schema_version": VERSION, "run_id": run_id}
+    return {"schema_version": version, "run_id": run_id}
 
 
 def approval_digest(decision: dict) -> str:
@@ -81,7 +82,7 @@ def research_references(workspace: Path, manifest: dict) -> tuple[dict, list, li
     ]
 
 
-def build_documents(workspace: Path, identity: dict, manifest: dict) -> dict:
+def build_documents(workspace: Path, identity: dict, manifest: dict, *, ai_provenance: dict | None = None) -> dict:
     provenance, claims, sources = research_references(workspace, manifest)
     package = {
         **identity,
@@ -89,9 +90,11 @@ def build_documents(workspace: Path, identity: dict, manifest: dict) -> dict:
         "research_provenance": provenance,
         "claim_references": claims,
         "source_references": sources,
-        "authorship": "manual",
+        "authorship": "manual" if ai_provenance is None else "simulated_ai",
         "review_status": REVIEW_STATUS,
         "handoff_status": HANDOFF_STATUS,
+        **({"ai_provenance": ai_provenance, "production_handoff_allowed": False}
+           if ai_provenance is not None else {}),
     }
     report = {
         **identity,
@@ -127,17 +130,27 @@ def build_index(identity: dict, manifest: dict, hashes: dict) -> dict:
     }
 
 
-def validate_directory(workspace: Path, directory: Path, identity: dict, *, planned: dict | None = None) -> dict:
+def validate_directory(workspace: Path, directory: Path, run_id: str, *, planned: dict | None = None) -> dict:
     """Check a complete on-disk package, optionally against the producer's original plan."""
     directory = local_workspace(directory)
     index, _ = read_object(directory, INDEX, INDEX)
+    version = index.get("schema_version")
+    if type(version) is not int or version not in (VERSION, AI_PACKAGE_VERSION):
+        raise ResearchError("script_index.schema_version: nieobsługiwana wersja")
+    identity = script_identity(run_id, version=version)
     documents = {}
     hashes = {}
     for name in FILES:
         documents[name], hashes[name] = read_object(directory, name, name, MAX_ARTIFACT_BYTES)
     manifest = validate_manifest(documents[PACKAGE].get("manifest"))
     require_match(index, build_index(identity, manifest, hashes), INDEX)
-    expected = build_documents(workspace, identity, manifest)
+    ai_provenance = None
+    if version == AI_PACKAGE_VERSION:
+        from ..ai_proposals.handoff import SCRIPT, replay_input
+
+        ai_provenance = documents[PACKAGE].get("ai_provenance")
+        require_match(manifest, replay_input(workspace, SCRIPT, ai_provenance), "reviewed script manifest")
+    expected = build_documents(workspace, identity, manifest, ai_provenance=ai_provenance)
     for name in FILES:
         require_match(documents[name], expected[name], name)
         if planned is not None:
@@ -147,9 +160,11 @@ def validate_directory(workspace: Path, directory: Path, identity: dict, *, plan
 
 def validate_package(workspace: Path, run_id: str) -> dict:
     """Return a checked package snapshot for manual review."""
-    identity = script_identity(run_id)
+    run_identity(run_id)
     try:
         workspace = local_workspace(workspace)
-        return validate_directory(workspace, workspace / "output" / "script" / run_id, identity)
+        return validate_directory(workspace, workspace / "output" / "script" / run_id, run_id)
+    except PermissionError:
+        raise DependencyUnavailable("script_package: brak dostępu do artefaktów") from None
     except OSError:
         raise ResearchError("script_package: nie można bezpiecznie odczytać artefaktów") from None

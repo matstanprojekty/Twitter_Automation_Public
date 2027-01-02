@@ -13,9 +13,10 @@ from .manifest import check_depth, no_duplicate_members, reject_non_integer, val
 from .providers import decode_text, local_directory, local_workspace, read_local
 from .report import review_issues, technical_report
 from .sources import SOURCE_BYTES, TOTAL_SOURCE_BYTES
-from .validation import ResearchError, choice, iso_date, items, record, string
+from .validation import DependencyUnavailable, ResearchError, choice, iso_date, items, record, string
 
 PACKAGE_VERSION = 2
+AI_PACKAGE_VERSION = 3
 APPROVAL_VERSION = 1
 REVIEW_STATUS = "pending_manual_review"
 HANDOFF_STATUS = "ready_for_review"
@@ -80,7 +81,7 @@ class ResearchPackage:
 
     @property
     def approved_for_production(self) -> tuple[Mapping, ...]:
-        if self.brief["purpose"] != "production":
+        if self.brief["purpose"] != "production" or self.brief.get("production_handoff_allowed") is False:
             return ()
         return tuple(
             claim for claim in self.claims
@@ -106,7 +107,8 @@ def package_purpose(sources: list[dict]) -> str:
     return "production"
 
 
-def package_payload(manifest: dict, identity: dict, sources: list[dict], issues: list[dict]) -> dict:
+def package_payload(manifest: dict, identity: dict, sources: list[dict], issues: list[dict], *,
+                    ai_provenance: dict | None = None) -> dict:
     return {
         **{key: value for key, value in manifest.items() if key not in {"sources", "claims"}},
         **identity,
@@ -119,13 +121,15 @@ def package_payload(manifest: dict, identity: dict, sources: list[dict], issues:
         "technical_report": "technical-report.json",
         "limitations": LIMITATIONS,
         "manual_review": issues,
+        **({"ai_provenance": ai_provenance, "production_handoff_allowed": False}
+           if ai_provenance is not None else {}),
     }
 
 
-def run_identity(run_id: str) -> dict:
+def run_identity(run_id: str, *, version: int = PACKAGE_VERSION) -> dict:
     if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
         raise ResearchError("run_id: wymagany identyfikator przebiegu")
-    return {"schema_version": PACKAGE_VERSION, "run_id": run_id}
+    return {"schema_version": version, "run_id": run_id}
 
 
 def read_object(workspace: Path, name: str, field: str, limit: int = MAX_ARTIFACT_BYTES) -> tuple[dict, str]:
@@ -157,13 +161,16 @@ def require_match(actual, expected, field: str) -> None:
         raise ResearchError(f"{field}: niespójny artefakt")
 
 
-def validate_contents(workspace: Path, run_id: str, documents: dict) -> tuple[dict, list, list, dict]:
+def validate_contents(
+    snapshot_root: Path, identity: dict, documents: dict, *, reviewed_manifest: dict | None = None,
+) -> tuple[dict, list, list, dict]:
     package = documents["research-package.json"]
+    ai = identity["schema_version"] == AI_PACKAGE_VERSION
     record(package, "package", (
         "schema_version run_id project_id topic educational_goal audience target_languages "
         "research_questions scope reporting technical_status review_status handoff_status purpose "
         "sources claims technical_report limitations manual_review"
-    ))
+    ) + (" ai_provenance production_handoff_allowed" if ai else ""))
     sources = items(documents["sources.json"].get("sources"), "sources", 0, 32)
     claims = items(documents["claims.json"].get("claims"), "claims", 0, 128)
     source_metadata = []
@@ -190,13 +197,16 @@ def validate_contents(workspace: Path, run_id: str, documents: dict) -> tuple[di
         )},
         "schema_version": 1, "sources": source_metadata, "claims": claim_metadata,
     })
+    if ai:
+        require_match(manifest, reviewed_manifest, "reviewed research manifest")
+        require_match(package_purpose(sources), "demonstration", "ai research purpose")
     texts = {}
     total = 0
     for source in sources:
         source_id = source["source_id"]
         snapshot = f"snapshots/source-{source_id}.txt"
         require_match(source["snapshot"], snapshot, "source.snapshot")
-        data = read_local(workspace, f"output/{run_id}/{snapshot}", ".txt",
+        data = read_local(snapshot_root, snapshot, ".txt",
                           min(SOURCE_BYTES, TOTAL_SOURCE_BYTES - total), "source.snapshot")
         if not data or sha256(data).hexdigest() != source["sha256"]:
             raise ResearchError("source.snapshot: niezgodna suma kontrolna lub pusta kopia")
@@ -209,15 +219,17 @@ def validate_contents(workspace: Path, run_id: str, documents: dict) -> tuple[di
     questions = manifest["research_questions"]
     require_match(claims, resolve_claims(claim_metadata, texts), "claims")
     issues = review_issues(questions, sources, claims)
-    identity = run_identity(run_id)
     require_match(documents["sources.json"], {**identity, "sources": sources}, "sources")
     require_match(documents["claims.json"], {**identity, "claims": claims}, "claims")
     require_match(documents["technical-report.json"],
                   technical_report(identity, questions, sources, claims, issues), "technical-report")
     require_match(documents["review.json"], {
-        **identity, "status": REVIEW_STATUS, "package": f"output/{run_id}/research-package.json", "issues": issues,
+        **identity, "status": REVIEW_STATUS,
+        "package": f"output/{identity['run_id']}/research-package.json", "issues": issues,
     }, "review")
-    require_match(package, package_payload(manifest, identity, sources, issues), "package")
+    require_match(package, package_payload(
+        manifest, identity, sources, issues, ai_provenance=package["ai_provenance"] if ai else None,
+    ), "package")
     return package, sources, claims, texts
 
 
@@ -257,12 +269,18 @@ def _read_approvals(workspace: Path, run_id: str, claims: list[dict]) -> dict[st
     return approvals
 
 
-def validate_package(workspace: Path, run_id: str) -> ResearchPackage:
-    """Load a completed v2 bundle and reject inconsistent approval records."""
-    identity = run_identity(run_id)
+def validate_package(workspace: Path, run_id: str, *, required_version: int | None = None) -> ResearchPackage:
+    """Load a completed bundle and check live provenance and approval records."""
+    run_identity(run_id)
     try:
         workspace = local_workspace(workspace)
         index, digest = read_object(workspace, f"input/research/{run_id}/research-index.json", "index")
+        version = index.get("schema_version")
+        if type(version) is not int or version not in (PACKAGE_VERSION, AI_PACKAGE_VERSION) or (
+            required_version is not None and version != required_version
+        ):
+            raise ResearchError("index.schema_version: nieobsługiwana wersja")
+        identity = run_identity(run_id, version=version)
         require_identity(index, identity, "index")
         record(index, "index", "schema_version run_id package technical_status review_status handoff_status sha256")
         require_match(index["package"], f"output/{run_id}/research-package.json", "index.package")
@@ -278,7 +296,14 @@ def validate_package(workspace: Path, run_id: str) -> ResearchPackage:
             if actual != hashes[name]:
                 raise ResearchError(f"{name}: niezgodna suma kontrolna")
             documents[name] = document
-        brief, sources, claims, texts = validate_contents(workspace, run_id, documents)
+        reviewed_manifest = None
+        if version == AI_PACKAGE_VERSION:
+            from ..ai_proposals.handoff import RESEARCH, replay_input
+
+            reviewed_manifest = replay_input(workspace, RESEARCH, documents["research-package.json"].get("ai_provenance"))
+        brief, sources, claims, texts = validate_contents(
+            local_workspace(workspace / "output" / run_id), identity, documents, reviewed_manifest=reviewed_manifest,
+        )
         approvals = _read_approvals(workspace, run_id, claims)
         package = ResearchPackage(brief, sources, claims, texts, digest, approvals)
         for claim in package.claims:
@@ -286,5 +311,7 @@ def validate_package(workspace: Path, run_id: str) -> ResearchPackage:
             if decision is not None:
                 validate_decision(decision, package, claim)
         return package
+    except PermissionError:
+        raise DependencyUnavailable("package: brak dostępu do artefaktów") from None
     except OSError:
         raise ResearchError("package: nie można bezpiecznie odczytać artefaktów") from None

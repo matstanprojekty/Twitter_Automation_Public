@@ -30,7 +30,7 @@ podczas gdy pliki SRT i WebVTT pozostają osobnymi artefaktami do przeglądu.
 
 | Etap | Wejście i zależności | Wynik i walidacja |
 | --- | --- | --- |
-| Research | Research Manifest v1 i lokalne TXT, opcjonalnie jawny import Research Run ID | Research Package v2 z indeksem, raportem, przeglądem i kopiami źródeł. Pipeline sprawdza zgodność zweryfikowanego pakietu z projektem i przeznaczeniem. |
+| Research | Research Manifest v1 i lokalne TXT, opcjonalnie jawny import Research Run ID | Research Package v2 lub demonstracyjny v3 z indeksem, raportem, przeglądem i kopiami źródeł. Pipeline sprawdza projekt i przeznaczenie, a dla v3 ponawia także walidację pochodzenia. |
 | Research review | Pakiet Research, szkic Script i bieżące Research Approval v1 | Wszystkie twierdzenia użyte w scenariuszu muszą mieć decyzję `approved` dla właściwego przeznaczenia. Pipeline zapisuje ścieżki i sumy rekordów decyzji. |
 | Script | Ręczny szkic v1, aktualny Research Run ID i suma indeksu | Script Package v1 wiąże sceny z twierdzeniami i wersjami decyzji. Walidator Script ponawia walidację Research. |
 | Script review | Zweryfikowany Script Package v1 i bieżąca bramka Research | Script Approval v1 pipeline’u wiąże decyzję z sumą indeksu, celem i próbą bramki Research. Historyczny status pakietu Script pozostaje `blocked_pending_script_review`. |
@@ -203,13 +203,21 @@ jeśli zmieniasz sam kontrakt wejściowy zarejestrowany przy `create`.
 ## Integralność i QA
 
 Pipeline przypina jawne wejścia i wyjścia przez SHA-256, zapisuje wersję
-kontraktu, identyfikatory prób, zależności i wynik walidacji. Sprawdza
-wejścia przed i po zaobserwowanym wykonaniu. Oznaczenie `produced` dotyczy
+kontraktu, identyfikatory prób, zależności i wynik walidacji. Po utrwaleniu
+`running`, bezpośrednio przed wywołaniem adaptera, ponownie sprawdza
+przypięte sumy i decyzje Research Approval. Ta sama kontrola weryfikuje
+Script Approval i żywe pochodzenie AI w bezpośrednich i pośrednich
+zależnościach. Sprawdzenie następuje również przed uznaniem wyniku etapu.
+Utrata aktualności wykryta przed wykonaniem kończy próbę bez wywołania
+adaptera. Ukończone etapy zależne tracą aktualność, dalsze etapy zostają
+zablokowane, a wcześniejsze artefakty pozostają. Odzyskiwanie korzysta z istniejącego
+`--retry` po usunięciu przyczyny. Oznaczenie `produced` dotyczy
 wyniku z bieżącego wywołania silnika. `imported_observed` oznacza istniejący
 zweryfikowany pakiet Research z sumami zmierzonymi przy imporcie. Historyczne
 pochodzenie importu wymaga odrębnych dowodów. Pomiar zakłada zaufany dysk
 lokalny i stabilne pliki podczas działania komendy. Wieloplikowe
-obserwacje zależności są wykonywane w kolejnych odczytach. Zależności i
+obserwacje zależności są wykonywane w kolejnych odczytach. Równoległy zapis
+może nastąpić po ostatnim sprawdzeniu. Zależności i
 stan pozostają lokalne. Rejestr i sumy wykrywają niespójności w zaufanym
 workspace. Celowe odtworzenie całego spójnego starszego workspace wraz
 z bazą SQLite może cofnąć decyzje. Zaufanie obejmuje plik rejestru.

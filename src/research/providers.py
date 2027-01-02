@@ -6,7 +6,7 @@ import stat
 from pathlib import Path
 from typing import Protocol
 
-from .validation import NON_TEXT, ResearchError, string
+from .validation import NON_TEXT, DependencyUnavailable, ResearchError, string
 
 
 class SourceProvider(Protocol):
@@ -86,6 +86,8 @@ def read_local(root: Path, reference: str, suffix: str, byte_limit: int, field: 
         if (len(data), opened.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
             raise ResearchError(f"{field}: plik zmienił się podczas odczytu")
         return data
+    except PermissionError:
+        raise DependencyUnavailable(f"{field}: brak dostępu do pliku lokalnego") from None
     except OSError:
         raise ResearchError(f"{field}: nie można odczytać lokalnego pliku") from None
 

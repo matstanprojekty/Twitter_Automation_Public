@@ -4,6 +4,7 @@ import argparse
 import sys
 from copy import deepcopy
 from datetime import date
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
@@ -95,6 +96,7 @@ class ProductionRun:
                 try:
                     observe_expected(self.workspace, entry["inputs"], entry["approval_files"])
                     observe_expected(self.workspace, entry["result"]["sha256"], {})
+                    self.adapter.revalidate_handoff(stage, entry["result"])
                     if stage == "script_review":
                         self.approved_editorial()
                 except ENGINE_ERRORS:
@@ -109,6 +111,7 @@ class ProductionRun:
     def dependencies_observation(self, stage):
         files = {}
         approvals = {}
+        upstream_checks = []
         remaining = list(DEPENDENCIES[stage])
         seen = set()
         while remaining:
@@ -117,6 +120,10 @@ class ProductionRun:
                 continue
             seen.add(name)
             entry = self.stages[name]
+            if name in ("research", "script"):
+                upstream_checks.append(partial(self.adapter.revalidate_handoff, name, entry["result"]))
+            elif name == "script_review":
+                upstream_checks.append(self.approved_editorial)
             for recorded in (entry["inputs"], entry["result"]["sha256"]):
                 for path, digest in recorded.items():
                     if path in files and files[path] != digest:
@@ -124,7 +131,10 @@ class ProductionRun:
                     files[path] = digest
             approvals.update(entry["approval_files"])
             remaining.extend(DEPENDENCIES[name])
-        return observe_expected(self.workspace, files, approvals)
+        observed = observe_expected(self.workspace, files, approvals)
+        observed.upstream_checks.extend(upstream_checks)
+        observed.verify_upstream()
+        return observed
 
     def research_review(self, observed):
         run_id = self.adapter.engine_id("research")
@@ -199,9 +209,23 @@ class ProductionRun:
     def evidence_fields(self, observed):
         return {"inputs": observed.files, "approval_files": observed.approvals}
 
+    def stage_failed(self, stage, attempt, previous, code):
+        # A predecessor may have changed during this attempt. Propagate its
+        # invalidation before classifying a failure as local to this stage.
+        self.stages[stage] = previous
+        self.refresh()
+        if self.blocked(stage):
+            if "diagnostic_entrypoint" in attempt:
+                previous.setdefault("diagnostic_entrypoint", attempt["diagnostic_entrypoint"])
+        else:
+            self.stages[stage] = attempt
+            self.update(stage, FAILED, code)
+        self.save()
+
     def execute_stage(self, stage):
         attempt = uuid4().hex
-        self.stages[stage] = {
+        previous = self.stages[stage]
+        entry = self.stages[stage] = {
             "status": PENDING, "attempt": attempt, "dependencies": self.dependencies(stage),
             "result": None, "inputs": {}, "approval_files": {},
         }
@@ -211,18 +235,19 @@ class ProductionRun:
             if not is_gate:
                 name = self.adapter.prepare(stage, observed, attempt)
                 if stage == "research" and name is None:
-                    imported = self.adapter.collect(stage, self.adapter.execute(stage, None))
+                    imported = self.adapter.collect(stage, self.adapter.imported_research_index())
                     for path in imported["sha256"]:
                         observed.capture(path)
+                    observed.upstream_checks.append(partial(self.adapter.revalidate_handoff, stage, imported))
             observed.verify()
         except ENGINE_ERRORS:
-            self.update(stage, FAILED, "INVALID_OR_MISSING_INPUT")
-            self.save()
+            self.stage_failed(stage, entry, previous, "INVALID_OR_MISSING_INPUT")
             return
 
         self.update(stage, RUNNING, **self.evidence_fields(observed))
         self.save()  # A failed write must prevent execution.
         try:
+            observed.verify()
             if stage == "research_review":
                 result = self.research_review(observed)
             elif stage == "script_review":
@@ -239,7 +264,8 @@ class ProductionRun:
         except QABindingError:
             self.update(stage, FAILED, "QA_PIPELINE_BINDING_MISMATCH")
         except ENGINE_ERRORS:
-            self.update(stage, FAILED, "EXECUTION_OR_VALIDATION_FAILED")
+            self.stage_failed(stage, entry, previous, "EXECUTION_OR_VALIDATION_FAILED")
+            return
         else:
             if result is None:
                 self.update(stage, WAITING, "OPERATOR_DECISION_REQUIRED")

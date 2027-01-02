@@ -51,18 +51,22 @@ def json_bytes(data: dict) -> bytes:
 
 
 def verify_source_digests(workspace: Path, sources: dict) -> None:
-    """Recheck the direct references recorded in a verified package index."""
+    """Recheck direct input bytes and the live Script dependency before use."""
     input_root = workspace / "input"
-    for kind in ("manifest", "audio_index", "video_manifest", "script"):
+    for kind in ("manifest", "audio_index", "video_manifest"):
         reference = sources[kind]
         if reference is None:
             continue
-        root = workspace if kind == "script" else input_root
         limit = MAX_MANIFEST_BYTES if kind == "manifest" else MAX_SOURCE_INDEX_BYTES
-        data = read_local(root, reference["path"], ".json", limit, kind)
+        data = read_local(input_root, reference["path"], ".json", limit, kind)
         require_match(sha256(data).hexdigest(), reference["sha256"], f"{kind}.sha256")
     for _ in tracks(input_root, sources["audio"]):
         pass
+    script = sources["script"]
+    if script is not None:
+        script_package.validate_package(workspace, script["run_id"])
+        data = read_local(workspace, script["path"], ".json", MAX_SOURCE_INDEX_BYTES, "script")
+        require_match(sha256(data).hexdigest(), script["sha256"], "script.sha256")
 
 
 def build_package(workspace: Path, manifest_name: str, run_id: str) -> dict[str, bytes]:

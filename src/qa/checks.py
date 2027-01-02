@@ -15,7 +15,7 @@ from ..graphics.manifest import sources as validate_graphic_sources, text as gra
 from ..media_process import MediaToolUnavailable, probe_document
 from ..research import package as research
 from ..research.providers import local_parts
-from ..research.validation import ResearchError, identifier, items, record, unique
+from ..research.validation import DependencyUnavailable, ResearchError, identifier, items, record, unique
 from ..script import package as script
 from ..script.manifest import validate_manifest as validate_script_manifest
 from ..subtitles import package as subtitles
@@ -175,6 +175,8 @@ class Audit:
             raise
         except MediaToolUnavailable as exc:
             self.unavailable(component, prefix + exc.descriptions[exc.reason])
+        except DependencyUnavailable:
+            self.unavailable(component, prefix + "Live evidence could not be checked.")
         except (DependencyAccessDenied, ToolsUnavailable, OSError) as exc:
             if images:
                 self.image_checks_unavailable = True
@@ -227,12 +229,16 @@ class Audit:
         self.research_dependencies(run_id)
         bundle = research.validate_package(self.workspace, run_id)
         brief = bundle.brief
+        if "ai_provenance" in brief:
+            self.evidence.provenance_checks.add((research.validate_package, run_id))
+            self.add("research", "AI_PROVENANCE_CURRENT", PASS,
+                     "Reviewed simulated AI revision and its current dependencies checked.")
         self.identity("research", project_id=brief["project_id"], purpose=brief["purpose"],
                       language=next((tag for tag in brief["target_languages"]
                                      if tag == self.manifest["language"]), brief["target_languages"][0]))
         return bundle
 
-    def script_dependencies(self, run_id: str) -> None:
+    def script_dependencies(self, run_id: str) -> dict:
         research.run_identity(run_id)
         prefix = f"output/script/{run_id}"
         self.evidence.read(f"{prefix}/{script.INDEX}", ".json")
@@ -241,6 +247,12 @@ class Audit:
         draft = self.evidence.json(f"{prefix}/{script.PACKAGE}")
         manifest = validate_script_manifest(draft.get("manifest"))
         self.research_dependencies(manifest["research"]["run_id"])
+        return draft
+
+    def track_script_provenance(self, run_id: str, package: dict) -> None:
+        if ("ai_provenance" in package
+                or package["research_provenance"]["schema_version"] == research.AI_PACKAGE_VERSION):
+            self.evidence.provenance_checks.add((script.validate_package, run_id))
 
     def script(self, run_id: str) -> dict:
         self.script_dependencies(run_id)
@@ -251,6 +263,10 @@ class Audit:
                       purpose=manifest["purpose"])
         self.add("script", "SCRIPT_RESEARCH_CURRENT", PASS,
                  "Script claims, source snapshots and approval digests checked against current Research records.")
+        self.track_script_provenance(run_id, package)
+        if "ai_provenance" in package:
+            self.add("script", "AI_PROVENANCE_CURRENT", PASS,
+                     "Reviewed simulated AI revision and its current dependencies checked.")
         return package
 
     def png(self, name: str, component: str, scene: str) -> None:
@@ -516,8 +532,9 @@ class Audit:
         script_id = manifest["provenance"]["script_run_id"]
         if script_id is not None:
             with self.check("subtitles", "Subtitle Script Package"):
-                self.script_dependencies(script_id)
+                script_package = self.script_dependencies(script_id)
                 research.require_match(script_reference(self.workspace, manifest), sources["script"], "script")
+                self.track_script_provenance(script_id, script_package)
 
         dependencies_current = report is not None and not any(
             finding["status"] in (FAIL, NOT_CHECKED) for finding in self.findings[dependencies_start:]
