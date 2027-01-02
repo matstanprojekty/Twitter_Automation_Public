@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from src.ai_proposals import review, review_storage
 from src.ai_proposals.handoff_demo import draft_fixture, prepare_reviewed
-from src.ai_proposals.review_contracts import digest, json_bytes
+from src.ai_proposals.review_contracts import ReviewUnavailable, digest, json_bytes
 from src.ai_proposals.review_demo import OPERATOR, _decision, _research_decision
 from src.ai_proposals.demo import submit
 from src.ai_proposals.structured import Code, ProposalError
@@ -295,6 +295,66 @@ class AIProvenanceHandoffTests(unittest.TestCase):
                 script.import_reviewed(self.workspace, proposal_id, export)
         self.assertEqual(list(path.parent.parent.iterdir()), [path.parent])
 
+    def test_script_import_reports_output_filesystem_errors_and_can_retry(self):
+        _, prior, proposal_id, export, approved = self.imported_script()
+        original = prior.read_bytes()
+        for error in (OSError("disk fault"), PermissionError("output access denied")):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(script, "publish_directory", side_effect=error):
+                    with self.assertRaisesRegex(ResearchError, "^script_package:"):
+                        script.import_reviewed(self.workspace, proposal_id, export)
+                self.assertEqual(list(prior.parent.parent.iterdir()), [prior.parent])
+                self.assertEqual(review.status(self.workspace, proposal_id), approved)
+                self.assertEqual(prior.read_bytes(), original)
+        retry = script.import_reviewed(self.workspace, proposal_id, export)
+        self.assertNotEqual(retry, prior)
+        for path in (prior, retry):
+            self.assertEqual(validate_script(self.workspace, path.parent.name)["authorship"], "simulated_ai")
+        self.assertEqual(prior.read_bytes(), original)
+
+    def test_review_registry_failures_remain_distinct_and_roll_back(self):
+        _, prior, proposal_id, export, approved = self.imported_script()
+        original = prior.read_bytes()
+        history = review.history(self.workspace, proposal_id)
+        content = {**approved["review"]["revision"]["content"], "title": "Synthetic revised scenario"}
+        connect = sqlite3.connect
+
+        class FailingCommit(sqlite3.Connection):
+            def execute(self, sql, parameters=(), /):
+                if sql == "COMMIT":
+                    error = sqlite3.OperationalError("synthetic commit failure")
+                    error.sqlite_errorcode = sqlite3.SQLITE_IOERR
+                    raise error
+                return super().execute(sql, parameters)
+
+        def fail_registry_commit(database, **options):
+            if f"/{proposal_id}/" in str(database):
+                options["factory"] = FailingCommit
+            return connect(database, **options)
+
+        with patch.object(review_storage, "_check_file", side_effect=PermissionError("registry access denied")):
+            with self.assertRaisesRegex(ReviewUnavailable, "review registry is unavailable"):
+                script.import_reviewed(self.workspace, proposal_id, export)
+        revision_token = approved["state_sha256"]
+        with patch.object(review_storage.sqlite3, "connect", side_effect=fail_registry_commit):
+            with self.assertRaisesRegex(ReviewUnavailable, "review registry is unavailable"):
+                script.import_reviewed(self.workspace, proposal_id, export)
+            with self.assertRaisesRegex(ReviewUnavailable, "review registry is unavailable"):
+                review.revise(
+                    self.workspace, proposal_id, content, expected_state_sha256=revision_token, operator=OPERATOR,
+                )
+        self.assertEqual(review.history(self.workspace, proposal_id), history)
+        self.assertEqual(list(prior.parent.parent.iterdir()), [prior.parent])
+        self.assertEqual(prior.read_bytes(), original)
+
+        retry = script.import_reviewed(self.workspace, proposal_id, export)
+        self.assertEqual(validate_script(self.workspace, retry.parent.name)["authorship"], "simulated_ai")
+        revised = review.revise(
+            self.workspace, proposal_id, content, expected_state_sha256=revision_token, operator=OPERATOR,
+        )
+        self.assertEqual(revised["review"]["revision"]["revision_number"], 3)
+        self.assertEqual(prior.read_bytes(), original)
+
     def test_research_fault_leaves_prior_runs_and_no_index_for_new_run(self):
         previous, proposal_id, export, _ = self.imported_research()
         publish = research.publish_directory
@@ -515,9 +575,103 @@ class AIProvenanceHandoffTests(unittest.TestCase):
             self.assertEqual(pipeline.operate(self.workspace, run_id, "resume", fixture=fixture), blocked)
             self.assertFalse(calls)
             retry = pipeline.operate(self.workspace, run_id, "resume", retry=True, fixture=fixture)
-            self.assertEqual(calls, ["research"])
+            self.assertFalse(calls)
             self.assertEqual(retry["stages"]["research"]["status"], pipeline.FAILED)
+            self.assertNotEqual(retry["stages"]["research"]["attempt"], stages["research"]["attempt"])
             self.assertTrue(research_index.is_file())
+
+    def test_media_rechecks_research_approval_after_running_is_committed(self):
+        research_index, *_ = self.imported_research()
+        research_run = research_index.parent.name
+        _research_decision(self.workspace, research_run, "access-model", "approved")
+        name = pipeline_demo.prepare(self.workspace, "en")
+        path = self.workspace / "input" / name
+        manifest = json.loads(path.read_bytes())
+        manifest["inputs"]["research"] = {"import_run_id": research_run}
+        path.write_bytes(json_bytes(manifest))
+        run_id = pipeline.create(self.workspace, name)["run_id"]
+        fixture = NoiseFixture()
+        waiting = pipeline.operate(self.workspace, run_id, "run", fixture=fixture)
+        pipeline_demo.fixture_script_decision(self.workspace, waiting)
+        save = storage.save
+        execute = Adapter.execute
+        calls = []
+        prior_indexes = {}
+
+        def reject_after_media_running(directory, state):
+            save(directory, state)
+            if not prior_indexes and state["stages"]["media"]["status"] == pipeline.RUNNING:
+                stages = storage.load(directory)["stages"]
+                self.assertEqual(stages["media"]["status"], pipeline.RUNNING)
+                self.assertEqual(stages["subtitles"]["status"], pipeline.COMPLETED)
+                for stage in ("research", "script", "subtitles"):
+                    index = self.workspace / stages[stage]["result"]["entrypoint"]
+                    prior_indexes[index] = index.read_bytes()
+                _research_decision(self.workspace, research_run, "access-model", "rejected")
+
+        def record_execution(adapter, stage, config):
+            calls.append(stage)
+            return execute(adapter, stage, config)
+
+        with (
+            patch.object(storage, "save", reject_after_media_running),
+            patch.object(Adapter, "execute", record_execution),
+        ):
+            blocked = pipeline.operate(self.workspace, run_id, "resume", fixture=fixture)
+            self.assertTrue(prior_indexes)
+            self.assertNotIn("media", calls)
+            stages = storage.load(storage.directory(self.workspace, run_id))["stages"]
+            self.assertEqual(stages, blocked["stages"])
+            self.assertEqual(stages["research"]["status"], pipeline.COMPLETED)
+            for stage in ("research_review", "script", "script_review", "graphics", "audio", "assembly", "subtitles"):
+                self.assertEqual(stages[stage]["status"], pipeline.STALE, stage)
+            for stage in ("media", "qa", "final_review"):
+                self.assertEqual(stages[stage]["status"], pipeline.BLOCKED, stage)
+            self.assertFalse(storage.summary(blocked)["ready_for_manual_review"])
+            self.assertFalse(storage.summary(blocked)["production_handoff_allowed"])
+            self.assertEqual({path: path.read_bytes() for path in prior_indexes}, prior_indexes)
+
+            calls.clear()
+            waiting_again = pipeline.operate(self.workspace, run_id, "resume", fixture=fixture)
+            self.assertEqual(waiting_again["stages"]["research_review"]["status"], pipeline.WAITING)
+            self.assertEqual(waiting_again["stages"]["script"]["status"], pipeline.STALE)
+            self.assertFalse(calls)
+            _research_decision(self.workspace, research_run, "access-model", "approved")
+            paused = pipeline.operate(self.workspace, run_id, "resume", fixture=fixture)
+            self.assertFalse(calls)
+            self.assertEqual(paused["stages"]["script"]["status"], pipeline.STALE)
+            retried = pipeline.operate(self.workspace, run_id, "resume", retry=True, fixture=fixture)
+            self.assertEqual(calls, ["script"])
+            self.assertEqual(retried["stages"]["script_review"]["status"], pipeline.WAITING)
+            self.assertEqual({path: path.read_bytes() for path in prior_indexes}, prior_indexes)
+
+    def test_running_imported_research_rechecks_provenance_before_adapter_execution(self):
+        index, proposal_id, _, approved = self.imported_research()
+        original = index.read_bytes()
+        name = pipeline_demo.prepare(self.workspace, "en")
+        path = self.workspace / "input" / name
+        manifest = json.loads(path.read_bytes())
+        manifest["inputs"]["research"] = {"import_run_id": index.parent.name}
+        path.write_bytes(json_bytes(manifest))
+        run_id = pipeline.create(self.workspace, name)["run_id"]
+        save = storage.save
+
+        def revoke_after_research_running(directory, state):
+            save(directory, state)
+            if state["stages"]["research"]["status"] == pipeline.RUNNING:
+                self.assertEqual(storage.load(directory)["stages"]["research"]["status"], pipeline.RUNNING)
+                _decision(self.workspace, proposal_id, approved, "revoke")
+
+        with (
+            patch.object(storage, "save", revoke_after_research_running),
+            patch.object(Adapter, "execute", autospec=True) as execute,
+        ):
+            blocked = pipeline.operate(self.workspace, run_id, "run")
+            execute.assert_not_called()
+        self.assertEqual(blocked["stages"]["research"]["status"], pipeline.FAILED)
+        self.assertEqual(blocked["stages"]["research_review"]["status"], pipeline.BLOCKED)
+        self.assertFalse(storage.summary(blocked)["ready_for_manual_review"])
+        self.assertEqual(index.read_bytes(), original)
 
     def test_public_cli_imports_both_kinds(self):
         proposal_id, export, _ = self.prepare(Purpose.RESEARCH_PROPOSAL, self.seed)

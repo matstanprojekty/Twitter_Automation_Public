@@ -51,6 +51,14 @@ def transaction(run, *, initialize=False):
             except FileNotFoundError:
                 continue
             raise ReviewError("INVALID_STATE: unexpected registry sidecar")
+    except PermissionError:
+        raise ReviewUnavailable("INVALID_STATE: review registry is unavailable") from None
+    except OSError:
+        raise ReviewError("INVALID_STATE: review registry is unavailable or could not commit") from None
+
+    # Closing rolls back an uncommitted transaction. Filesystem failures in
+    # the caller's locked work must reach that caller's own error handler.
+    try:
         with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, autocommit=True)) as db:
             db.execute("PRAGMA trusted_schema = OFF")
             db.execute("PRAGMA synchronous = FULL")
@@ -63,8 +71,6 @@ def transaction(run, *, initialize=False):
             yield db
             if db.in_transaction:
                 db.execute("COMMIT")
-    except PermissionError:
-        raise ReviewUnavailable("INVALID_STATE: review registry is unavailable") from None
     except sqlite3.Error as exc:
         code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
         if code in (
@@ -72,8 +78,6 @@ def transaction(run, *, initialize=False):
             sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR,
         ):
             raise ReviewUnavailable("INVALID_STATE: review registry is unavailable") from None
-        raise ReviewError("INVALID_STATE: review registry is unavailable or could not commit") from None
-    except OSError:
         raise ReviewError("INVALID_STATE: review registry is unavailable or could not commit") from None
 
 

@@ -203,18 +203,21 @@ jeśli zmieniasz sam kontrakt wejściowy zarejestrowany przy `create`.
 ## Integralność i QA
 
 Pipeline przypina jawne wejścia i wyjścia przez SHA-256, zapisuje wersję
-kontraktu, identyfikatory prób, zależności i wynik walidacji. Sprawdza
-wejścia przed i po zaobserwowanym wykonaniu. Pochodzenie AI i decyzja
-redakcyjna przechodzą ponowną kontrolę dla wymaganych poprzedników
-także między etapami jednej komendy. Wykrycie utraty aktualności
-unieważnia ukończone etapy zależne, blokuje kolejne etapy i pozostawia
-artefakty wcześniejszych prób. Odzyskiwanie korzysta z istniejącego
+kontraktu, identyfikatory prób, zależności i wynik walidacji. Po utrwaleniu
+`running`, bezpośrednio przed wywołaniem adaptera, ponownie sprawdza
+przypięte sumy i decyzje Research Approval. Ta sama kontrola weryfikuje
+Script Approval i żywe pochodzenie AI w bezpośrednich i pośrednich
+zależnościach. Sprawdzenie następuje również przed uznaniem wyniku etapu.
+Utrata aktualności wykryta przed wykonaniem kończy próbę bez wywołania
+adaptera. Ukończone etapy zależne tracą aktualność, dalsze etapy zostają
+zablokowane, a wcześniejsze artefakty pozostają. Odzyskiwanie korzysta z istniejącego
 `--retry` po usunięciu przyczyny. Oznaczenie `produced` dotyczy
 wyniku z bieżącego wywołania silnika. `imported_observed` oznacza istniejący
 zweryfikowany pakiet Research z sumami zmierzonymi przy imporcie. Historyczne
 pochodzenie importu wymaga odrębnych dowodów. Pomiar zakłada zaufany dysk
 lokalny i stabilne pliki podczas działania komendy. Wieloplikowe
-obserwacje zależności są wykonywane w kolejnych odczytach. Zależności i
+obserwacje zależności są wykonywane w kolejnych odczytach. Równoległy zapis
+może nastąpić po ostatnim sprawdzeniu. Zależności i
 stan pozostają lokalne. Rejestr i sumy wykrywają niespójności w zaufanym
 workspace. Celowe odtworzenie całego spójnego starszego workspace wraz
 z bazą SQLite może cofnąć decyzje. Zaufanie obejmuje plik rejestru.

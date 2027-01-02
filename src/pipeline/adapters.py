@@ -280,9 +280,13 @@ class Adapter:
         entrypoint = self.result(stage)["entrypoint"]
         return {entry["id"]: entry[key] for entry in observed.json(entrypoint)[collection]}
 
+    def imported_research_index(self):
+        run_id = self.manifest["inputs"]["research"]["import_run_id"]
+        return self.root / "research" / run_id / "research-index.json"
+
     def execute(self, stage, name):
         if stage == "research" and name is None:
-            return self.root / "research" / self.manifest["inputs"]["research"]["import_run_id"] / "research-index.json"
+            return self.imported_research_index()
         if stage == "graphics":
             return graphics.produce(self.workspace, file_path(self.workspace, f"input/{name}", ".json"))
         if stage == "audio":

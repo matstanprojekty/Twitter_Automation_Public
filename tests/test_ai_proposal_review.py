@@ -277,7 +277,7 @@ class ReviewTests(unittest.TestCase):
 
         def abort_after_append(*args):
             real_append(*args)
-            raise OSError("injected interruption before commit")
+            raise sqlite3.OperationalError("injected registry interruption before commit")
 
         with patch.object(storage, "append", side_effect=abort_after_append):
             with self.assertRaisesRegex(ReviewError, "INVALID_STATE"):

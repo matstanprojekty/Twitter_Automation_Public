@@ -235,9 +235,10 @@ class ProductionRun:
             if not is_gate:
                 name = self.adapter.prepare(stage, observed, attempt)
                 if stage == "research" and name is None:
-                    imported = self.adapter.collect(stage, self.adapter.execute(stage, None))
+                    imported = self.adapter.collect(stage, self.adapter.imported_research_index())
                     for path in imported["sha256"]:
                         observed.capture(path)
+                    observed.upstream_checks.append(partial(self.adapter.revalidate_handoff, stage, imported))
             observed.verify()
         except ENGINE_ERRORS:
             self.stage_failed(stage, entry, previous, "INVALID_OR_MISSING_INPUT")
@@ -246,7 +247,7 @@ class ProductionRun:
         self.update(stage, RUNNING, **self.evidence_fields(observed))
         self.save()  # A failed write must prevent execution.
         try:
-            observed.verify_upstream()
+            observed.verify()
             if stage == "research_review":
                 result = self.research_review(observed)
             elif stage == "script_review":

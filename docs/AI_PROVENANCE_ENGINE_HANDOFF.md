@@ -193,3 +193,52 @@ przez samo wznowienie pipeline’u.
   UTF-8 bez BOM, LF, białych znaków i zakresu danych publicznych.
   `git diff --check` przeszedł. Logi i artefakty pozostają w ignorowanym
   `workspace/`.
+
+## 030A.3-C — końcowa bramka wykonania i klasyfikacja błędów
+
+- **P1.** Po utrwaleniu `RUNNING` pipeline sprawdza pełną obserwację
+  wejść bieżącego etapu, w tym skróty zależności bezpośrednich i pośrednich,
+  Research Approval, Script Approval i żywe pochodzenie AI. Wszystkie
+  wywołania adapterów wykonawczych przechodzą tę bramkę. Wstępny import
+  istniejącego Research odczytuje ścieżkę indeksu, a wywołanie wykonawcze
+  następuje po bramce. Wykryta nieaktualność kończy rozpoczętą próbę,
+  unieważnia ukończone etapy zależne i zachowuje ich artefakty.
+  Odzyskanie po zmianie zależności korzysta z jawnego `--retry`.
+- **P3.** Warstwa rejestru klasyfikuje błędy sprawdzania jego pliku i
+  operacji SQLite. Błąd systemu plików podczas zapisu pakietu pod
+  blokadą wraca do obsługi błędów silnika. Zamknięcie połączenia
+  wycofuje niezatwierdzony zapis rejestru. Wcześniejsze pakiety
+  pozostają dostępne do walidacji lub diagnostyki.
+
+Bramka zawęża okres między sprawdzeniem zależności a wywołaniem adaptera.
+Pliki i SQLite nadal mają osobne granice zapisu. Równoległy zapis może
+zmienić zależność po ostatniej kontroli.
+
+Zmienione pliki 030A.3-C
+
+- `src/pipeline/engine.py`
+- `src/pipeline/adapters.py`
+- `src/ai_proposals/review_storage.py`
+- `tests/test_ai_provenance_handoff.py`
+- `tests/test_ai_proposal_review.py`
+- `tests/test_production_pipeline.py`
+- `docs/AI_PROVENANCE_ENGINE_HANDOFF.md`
+- `docs/PRODUCTION_PIPELINE.md`
+
+Weryfikacja 030A.3-C
+
+- W niezależnej próbie zmiana Research Approval po trwałym zapisie
+  `RUNNING` wywołała adapter Media raz przed poprawką i ani razu po
+  poprawce. Po blokadzie wcześniejsze indeksy pozostały bajtowo zgodne.
+  Próby A–C z poprzedniego audytu nadal zakończyły się blokadą nieaktualnych
+  wejść przy udostępnianiu Subtitle i QA oraz przed Media.
+- Symulowane błędy zmiany nazwy katalogu Script były raportowane przed
+  poprawką jako awarie rejestru. Po poprawce trafiły do diagnostyki zapisu
+  pakietu. Regresje potwierdziły odrębną obsługę odmowy dostępu do rejestru
+  i błędu COMMIT, rollback oraz poprawne ponowienie.
+- Pełna regresja na Windows i Pythonie 3.14.0 przeszła **353/353**
+  (348 dotychczasowych i pięć nowych) z blokadą połączeń i DNS w procesie
+  testowym. Demonstracja NAS vs. SAN PL/EN przeszła z blokadą gniazd.
+- W 79 plikach sprawdzono gramatykę Python 3.13 przez `ast.parse`.
+  Osiem zmienionych plików przeszło kontrolę UTF-8 bez BOM, LF,
+  `git diff --check` i przegląd zakresu danych publicznych.
